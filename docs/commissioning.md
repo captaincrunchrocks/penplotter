@@ -78,6 +78,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
   | EN (by the reset button) | D8 |
 
   The other pin of each endstop pair (the outer row) must beep to **GND**. If anything differs from this table, stop and tell me: the wiring plan changes.
+- [x] *(Pin map checked OK, 4 Dec.)*
 - [ ] **Find the motor-power holes.** Before fitting drivers, beep from the 12–36 V terminal **+** to each socket. One hole per socket beeps: that's where the driver's **VM** pin goes. Mark it with a dot of marker. The hole next to it should beep to the terminal **−** (driver GND).
 - [ ] Inspect the solder side for bridges or flux blobs, especially around the power terminal. The back looked clean in the photo, but check it under a lamp and magnifier.
 - [ ] **Shield on the Uno, seating and USB jack.** Push the shield down evenly until its headers bottom out. Then look along the gap at the Uno's **USB-B socket**: its metal shell sits right under the shield's solder joints. Two layers of electrical or Kapton tape on top of the USB shell stop a short. Check the same for the Uno's DC jack, and never plug anything into that jack.
@@ -87,6 +88,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 - [ ] The labels are on the **underside** of the driver. Each driver goes in with its **VM** pin in the hole you marked in 1.3. That puts **EN** at the shield's EN corner, diagonally opposite VM. Check all four twice: a reversed driver burns out at power-up.
 - [x] Sense resistors confirmed **R100** (0.100 Ω), checked 4 Dec 2026. If a replacement driver arrives later, check it again: R110 boards need the other row of the Stage 4 table.
 - [ ] Heatsinks stuck on the chip, not touching any pins or the pot.
+- [ ] The microstep jumpers sit **under** the drivers. Fit the M0 + M1 caps first, then seat the drivers. If a driver is already in, pull it straight up with power off, fit the caps, and reseat it with VM in the marked hole.
 
 ### 1.5 Power chain (adapter unplugged)
 - [ ] DC jack centre pin goes to the **+** side. Check continuity from the jack centre pin, through the rocker switch, to the shield's **+** terminal and the buck **IN+**.
@@ -231,7 +233,7 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 | Laptop COM port (Uno has a 16U2) | |
 | Motor coil resistance X / Y-L / Y-R / Z (Ω) | / / / |
 | Shield capacitor voltage rating (all four) | 50 V |
-| Shield pin map matches the 1.3 table? (Y/N, note any difference) | |
+| Shield pin map matches the 1.3 table? (Y/N, note any difference) | Y (4 Dec) |
 | M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
 | Driver sense resistor (R100 / R110) | R100 |
 | Buck module listed max input (V) / chip marking | 28 V / not readable in photo |
