@@ -7,6 +7,18 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 > 1. **Never plug or unplug a motor, or remove a driver, while the 24 V supply is on.** It destroys the TMC2208. Switch off, then wait until the shield's LED is out before touching anything.
 > 2. **No pen in the clip** until homing works (Stage 6). The Z slide falls under gravity whenever the motors are off, and also during every Uno reset.
 > 3. Keep one hand near the **rocker switch** for every first move. Until the software has a STOP button, the rocker switch is your emergency stop.
+> 4. **Take every board off the breadboard before anything gets power.** A breadboard power rail joins every hole along its length. A driver whose header sits in a rail has all 8 of its pins shorted together. Breadboard contacts also can't carry motor current. Use the breadboard only to hold parts while you inspect them.
+
+---
+
+## Your boards (from the bench photos, 4 Dec 2026)
+
+| Board | What the photos show | What it changes |
+|---|---|---|
+| **Arduino Uno R3** | Through-hole (DIP) ATmega328P; the USB chip is an **ATmega16U2** (square chip by the USB socket, with JP2 and a second ICSP header) | No CH340 driver needed. Windows shows "Arduino Uno (COMx)". The board has a **RESET-EN** solder pad (see 5.6). Its barrel jack and 25 V capacitors must **never** see 24 V. Power the Uno from USB only. |
+| **CNC shield** | Red Uno shield, printed "CNC SHIELD VER 4.0", "QYF-0996V5.0" on the back. Same layout as the Protoneer V3 (4 driver sockets, 12–36 V terminal, EN/GND pins, A-clone jumper block, endstop header with SpnEn) | It's a clone, so **check its pin mapping with the meter** (1.3) before trusting the brief's D9/D10/D12 table. The capacitor voltage isn't readable in the photo: check it. |
+| **TMC2208 V1.2** | Clone module with a genuine-looking TMC2208 chip. Pins: power side GND, VIO, M2B, M2A, M1A, M1B, GND, VM; logic side DIR, STEP, CLK, PDN, UART, MS2, MS1, EN. Sense resistors look like **R100 (0.100 Ω)** | Vref formula is different from the manual's (Stage 4). The shield's M2 jumper would land on **UART**, so leave M2 empty. |
+| **Buck converter** | "Mini DC-DC" adjustable module: pins EN, IN+, GND, VO+; solder pads on the back for ADJ / 12 / 9 / 5 / 3.3 / 2.5 / 1.8 V; 10 µH inductor | The **maximum input voltage** must be confirmed (Stage 2). Many modules this size are rated 24 V max, which is no margin on a 24 V supply. |
 
 ---
 
@@ -26,7 +38,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ### Laptop (Windows)
 - [ ] Arduino IDE 2.x installed.
-- [ ] If the Uno is a clone with a **CH340** USB chip (the chip near the USB socket is labelled CH340), install the CH340 driver. Check Device Manager → Ports shows `USB-SERIAL CH340 (COMx)` or `Arduino Uno (COMx)`. **Write down the COM number.**
+- [ ] Plug in the Uno and check Device Manager → Ports shows `Arduino Uno (COMx)`. Your board has the 16U2 USB chip, so no CH340 driver is needed. **Write down the COM number.**
 - [ ] Python 3.11 or newer (`py --version`), and Git.
 - [ ] Optional: Universal Gcode Sender (UGS) as a stopgap GRBL console until our tool is ready.
 - [ ] Raspberry Pi Imager; flash Raspberry Pi OS Lite 64-bit with hostname `plotter`, your Wi-Fi and SSH enabled. (Not needed until Stage 7.)
@@ -46,16 +58,30 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 - COM–NO: **open** when released, **~0 Ω** when the lever is pressed. Make sure you are not wired to NC.
 - Each switch should click **1–2 mm before** its hard stop when you push the axis by hand.
 
-### 1.3 CNC Shield V3
-- [ ] **Microstep jumpers:** M0 + M1 fitted, M2 empty, under **all four** sockets (gives 1/16 on the TMC2208).
-- [ ] **A-axis clone jumpers:** the two jumpers next to the A socket on **Y-STEP** and **Y-DIR**.
-- [ ] **Electrolytic capacitor** near the power terminal: read its voltage rating. It must be **≥ 35 V** for a 24 V supply. Some cheap clones ship with lower-rated parts; replace it if it is below 35 V.
-- [ ] Inspect the solder side for bridges or flux blobs, especially around the power terminal.
+### 1.3 CNC shield ("VER 4.0" clone)
+- [ ] **Capacitors:** your shield has **four** black "Chongx" electrolytics, one per driver. Read the voltage printed on each (turn it to read the side). All four must be **≥ 35 V**. If any is 25 V, replace it before 24 V goes on.
+- [ ] **Microstep jumpers:** M0 + M1 fitted, **M2 empty**, under **all four** sockets. That gives 1/16 on the TMC2208. On these drivers the M2 position is the UART pin, not a microstep pin.
+- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear.
+- [ ] **EN/GND pins** next to the reset button: **leave open** for now. Option C in 5.6 uses them.
+- [ ] **Pin-mapping check (it's a clone).** Shield on the Uno, everything unpowered, meter on continuity. Shield pin → Uno header pin:
+
+  | Shield pin (signal row of the endstop header) | Must beep to Uno pin |
+  |---|---|
+  | X− (and X+) | D9 |
+  | Y− (and Y+) | D10 |
+  | Z− (and Z+) | D11 (stays **unused**) |
+  | SpnEn | **D12** (your Z limit) |
+  | EN (by the reset button) | D8 |
+
+  The other pin of each endstop pair (the outer row) must beep to **GND**. If anything differs from this table, stop and tell me: the wiring plan changes.
+- [ ] **Find the motor-power holes.** Before fitting drivers, beep from the 12–36 V terminal **+** to each socket. One hole per socket beeps: that's where the driver's **VM** pin goes. Mark it with a dot of marker. The hole next to it should beep to the terminal **−** (driver GND).
+- [ ] Inspect the solder side for bridges or flux blobs, especially around the power terminal. The back looked clean in the photo, but check it under a lamp and magnifier.
 - [ ] Nothing in the **Z+/Z−** header (D11 is the spindle PWM output in GRBL 1.1).
 
-### 1.4 Drivers (TMC2208 V1.2)
-- [ ] Each driver goes in with its **EN pin at the shield's EN corner**. Check all four twice: a reversed driver burns out at power-up.
-- [ ] Heatsinks stuck on the chip, not touching any pins.
+### 1.4 Drivers (TMC2208 V1.2 clone)
+- [ ] The labels are on the **underside** of the driver. Each driver goes in with its **VM** pin in the hole you marked in 1.3. That puts **EN** at the shield's EN corner, diagonally opposite VM. Check all four twice: a reversed driver burns out at power-up.
+- [ ] Read the two sense resistors next to the chip with a magnifier: **R100** = 0.100 Ω, **R110** = 0.110 Ω. Write it on the Record sheet; Stage 4 depends on it.
+- [ ] Heatsinks stuck on the chip, not touching any pins or the pot.
 
 ### 1.5 Power chain (adapter unplugged)
 - [ ] DC jack centre pin goes to the **+** side. Check continuity from the jack centre pin, through the rocker switch, to the shield's **+** terminal and the buck **IN+**.
@@ -70,13 +96,22 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ## Stage 2 — First power: supply and buck only (no Pi, no motors)
 
-1. Drivers fitted, **motors unplugged**, Pi not connected, Uno USB not connected.
-2. Plug the adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity.
-3. Measure buck OUT, then turn its trimmer to **5.10 V**.
-4. Touch-test after 1 minute: nothing warm.
-5. Switch off and unplug.
+**Before this stage, check the buck module's input rating.** Look up its seller listing.
+- Listed max input **≥ 28 V**: fine.
+- Listed max input **24 V**, or you can't find it: **don't use it on the 24 V supply.** A 24 V adapter can sit at 24.5 V, and decelerating motors push the rail higher. Buy a 5 V buck rated for at least **36 V in and 3 A or more continuous out**, and test that one instead.
 
-**Pass:** 24 V at the shield, 5.10 V at the buck, nothing warm.
+Buck module setup (your module):
+- Only the **ADJ** pad on the back should be bridged, so the trimmer sets the output. Don't bridge the fixed 5 V pad: we want 5.10 V, not 5.0.
+- Leave **EN** unconnected. Most of these modules pull it on internally; step 3 below confirms it.
+
+1. Drivers fitted (VM in the marked hole), **motors unplugged**, Pi not connected, Uno USB not connected. Boards off the breadboard.
+2. Plug the adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity. Write the actual value down.
+3. Measure buck VO+ to GND, then turn its trimmer to **5.10 V**. The pot is very sensitive: small turns. Once set, a dot of nail varnish on the pot stops it drifting.
+4. Optional load test: a 5 Ω, 10 W resistor across the output draws about 1 A. The output should stay ≥ 5.0 V, and the module should be warm, not too hot to touch, after a minute.
+5. Touch-test after 1 minute: nothing else warm. Drivers with no motors should stay cool.
+6. Switch off and unplug.
+
+**Pass:** buck input rating confirmed ≥ 28 V; 24 V at the shield; 5.10 V at the buck; nothing hot.
 
 ---
 
@@ -96,11 +131,18 @@ On a TMC2208 the current is set by Vref alone, so you can set it safely with no 
 
 1. Uno on USB, 24 V **on**, motors unplugged.
 2. Meter black probe on GND, red probe on the pot's metal top. Turn with the ceramic screwdriver.
-3. Set each driver to **0.42 V** to start (about 0.30 A with the common V1.2 formula Vref ≈ I_rms × 1.41). Check your seller's page for the exact formula on your boards.
+3. Set each driver according to the sense resistor you read in 1.4. The motors are rated **0.35 A**. Aim for 0.30–0.33 A.
+
+   | Sense resistor | Formula (TMC2208 datasheet, internal Vref scaling) | Start at | Never above (0.35 A) |
+   |---|---|---|---|
+   | **R100** (what your photo shows) | Vref ≈ I_rms × 1.31 | **0.40 V** (≈ 0.31 A) | 0.46 V |
+   | R110 (the manual's assumption) | Vref ≈ I_rms × 1.41 | **0.42 V** (≈ 0.30 A) | 0.49 V |
+
+   With R100 resistors the manual's 0.42–0.49 V range gives up to about 0.37 A, which is above the motors' rating. Use the R100 row.
 4. Write all four values on the Record sheet.
 5. **Switch off, wait for the LEDs to go out**, then plug in the four motors (X → X, Y-left → Y, Z → Z, Y-right → A), all with the same plug orientation.
 
-**Pass:** four Vref values between 0.42 and 0.49 V; motors plugged in with power **off**.
+**Pass:** four Vref values in the range for your sense resistor (R100: 0.39–0.46 V); motors plugged in with power **off**.
 
 ---
 
@@ -134,10 +176,12 @@ Send `?` while holding each lever down. The status shows `Pn:X`, `Pn:Y` or `Pn:Z
 
 ### 5.6 Does the pen slide drop on connect?
 With Z lifted, close and reopen the serial connection. Watch the Z slide.
-- **It drops:** opening the port resets the Uno, and the drivers turn off for 1–2 s. Options:
-  - a) Fit the 10 µF capacitor between the Uno's **RESET** and **GND** pins (+ leg to RESET). You must **remove it to re-flash**.
-  - b) Add a light spring or friction to the Z slide.
-  - c) Live with it: the software will always re-home after connecting.
+- **It drops:** opening the port resets the Uno, and the drivers turn off for 1–2 s. Options, easiest to undo first:
+  - A) Fit the 10 µF capacitor between the Uno's **RESET** and **GND** pins (+ leg to RESET). You must **remove it to re-flash**.
+  - B) Your Uno has a **RESET-EN** solder pad pair (near the 16U2, labelled "RESET EN"/"RESET ON"). Cutting the thin trace between the pads stops auto-reset for good. A solder blob across them restores it for flashing. Do this only if A works and you want it permanent.
+  - C) Put a jumper on the shield's **EN/GND** pins. The drivers then stay enabled whenever 24 V is on, even during a reset, so Z holds. Trade-off: GRBL can no longer switch the motors off, and during the reset the STEP pins float, so electrical noise could cause a stray step. Test it: home, connect and disconnect 10 times, and check the position afterwards.
+  - D) Add a light spring or friction to the Z slide.
+  - E) Live with it: the software will always re-home after connecting.
 - Record what you see. The software design depends on it.
 
 **Pass:** directions correct, three switches seen in `Pn:`, `$3` recorded, Z-drop behaviour recorded.
@@ -174,9 +218,13 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 
 | Item | Value |
 |---|---|
-| Uno USB chip (ATmega16U2 / CH340) and laptop COM port | |
+| Laptop COM port (Uno has a 16U2) | |
 | Motor coil resistance X / Y-L / Y-R / Z (Ω) | / / / |
-| Shield capacitor voltage rating | |
+| Shield capacitor voltage rating (all four) | |
+| Shield pin map matches the 1.3 table? (Y/N, note any difference) | |
+| A-clone jumpers on Y-STEP + Y-DIR only? | |
+| Driver sense resistor (R100 / R110) | |
+| Buck module listed max input (V) | |
 | Supply at the shield (V) | |
 | Buck OUT, no load / Pi booted / motors moving (V) | / / |
 | Vref X / Y / Z / A (V) | / / / |
