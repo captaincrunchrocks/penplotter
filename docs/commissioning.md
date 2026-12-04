@@ -164,7 +164,7 @@ Put the gantry and head roughly in the middle by hand first. Switch on 24 V.
 | Command | Expected | If wrong |
 |---|---|---|
 | `x+` | Head moves **right** 10 mm | Note it; we fix direction later with `$3`. Moves about **5 mm**? That driver is missing its M0/M1 jumpers (1/8 step) |
-| `y+` | Gantry moves **away from you** 10 mm, **both sides together**. Only the left side moves? The A-clone jumpers are missing | Gantry twists or buzzes: the Y motors are fighting. **Power off**, turn the Y-right (A) plug around |
+| `y+` | Gantry moves **away from you** 10 mm, **both sides together**. Only the left side moves (the right side holds and the gantry twists)? **Stop at once**: the A-clone jumpers are missing | Gantry twists or buzzes: the Y motors are fighting. **Power off**, turn the Y-right (A) plug around |
 | `z+` | Pen slide **lifts** | Note it |
 
 - If a motor buzzes but doesn't turn: one coil is open or wired to the wrong pins. Power off and recheck Stage 1.1.
