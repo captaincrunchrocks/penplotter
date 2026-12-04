@@ -114,7 +114,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 ## Stage 3 — Uno + test sketch (logic only)
 
 1. Uno on the laptop USB only; 24 V **off**.
-2. Upload `arduino/plotter_motor_test.ino` (it comes with the software). Open Serial Monitor at **115200**.
+2. Upload `arduino/plotter_motor_test/plotter_motor_test.ino` (see `arduino/FLASHING_GRBL.md`, section A). Open Serial Monitor at **115200**.
 3. Press each limit switch by hand. The sketch reports X, Y and Z (Z is read from **D12 / SpnEn**).
 
 **Pass:** all three switches read correctly. Swap any crossed wires now.

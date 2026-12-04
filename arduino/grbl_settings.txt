@@ -1,0 +1,84 @@
+# A5 pen plotter rev 2 - GRBL 1.1h settings (BRING-UP version)
+#
+# How to use:
+#   - Lines starting with # are comments. GRBL does not accept comments:
+#     send only the $ lines, one at a time. The plotter software strips the comments itself.
+#   - Every $ line is written to the Uno's EEPROM. Send them once, not in a loop.
+#   - After bring-up, change $22 and $20 as described in docs/commissioning.md (Stage 6).
+#
+# Values marked TODO(owner) are conservative guesses, not measurements.
+# Raise them only after testing on the machine, in small steps.
+
+# --- Step signals ---
+$0=10
+# Step pulse, microseconds (GRBL default; fine for TMC2208)
+$1=255
+# Keep motors energised at all times. MANDATORY: the Z slide falls under gravity when the motors are off.
+$2=0
+# Step pulse invert: none
+$3=0
+# Direction invert mask, X=1 Y=2 Z=4. TODO(owner): set during bring-up (Stage 5.4) and record it here.
+$4=0
+# Stepper enable invert: none (EN is active low on the shield)
+$5=0
+# Limit pins invert: none (switches are COM+NO to GND, internal pull-ups)
+$6=0
+# Probe pin invert: not used
+
+# --- Reports ---
+$10=3
+# Status report: MPos (bit 0) + planner/RX buffer state Bf: (bit 1). The software depends on this.
+$11=0.010
+# Junction deviation, mm (GRBL default)
+$12=0.002
+# Arc tolerance, mm (GRBL default)
+$13=0
+# Report in mm
+
+# --- Limits and homing ---
+$20=0
+# Soft limits OFF for bring-up. Set $20=1 once homing works every time.
+$21=0
+# Hard limits OFF (switches are only at the home ends)
+$22=0
+# Homing OFF for bring-up. Set $22=1 after directions and switches are verified.
+$23=1
+# Homing direction mask: X homes negative (left), Y positive (back), Z positive (up)
+$24=100
+# Homing locate feed, mm/min (slow, accurate second touch)
+$25=1000
+# Homing seek rate, mm/min. TODO(owner): conservative for 0.35 A motors.
+$26=250
+# Homing switch debounce, ms
+$27=1.000
+# Homing pull-off, mm. Raise to 2.000 if you get ALARM:8.
+
+# --- Spindle/laser (not used by a pen plotter) ---
+$30=1000
+$31=0
+$32=0
+# Laser mode OFF
+
+# --- Steps per mm (GT2 20T belt, 1/16 microstepping; Z: 20 mm pinion) ---
+$100=80.000
+$101=80.000
+$102=50.930
+
+# --- Max rates, mm/min ---
+$110=3000.000
+$111=3000.000
+# TODO(owner): X/Y max rate. Conservative start for 0.35 A motors; raise in 500 mm/min steps after testing.
+$112=1000.000
+# TODO(owner): Z (pen lift) max rate.
+
+# --- Acceleration, mm/s^2 ---
+$120=500.000
+$121=500.000
+# TODO(owner): X/Y acceleration. Conservative start (brief allows up to 1000 once tested).
+$122=300.000
+# TODO(owner): Z acceleration.
+
+# --- Max travel, mm ---
+$130=249.000
+$131=198.000
+$132=32.000
