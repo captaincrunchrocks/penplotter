@@ -61,7 +61,9 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 ### 1.3 CNC shield ("VER 4.0" clone)
 - [x] **Capacitors:** your shield has **four** black "Chongx" electrolytics, one per driver. Checked 4 Dec 2026: **50 V** (fine for 24 V). If you only read one, glance at the other three; they should all match.
 - [ ] **Microstep jumpers:** M0 + M1 fitted, **M2 empty**, under **all four** sockets. That gives 1/16 on the TMC2208. On these drivers the M2 position is the UART pin, not a microstep pin.
-- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear.
+  - Your 4 Dec close-up looks like **all three** jumpers (M0, M1, M2) are fitted on each block, which is how these shields often ship. **Pull the M2 jumper off all four blocks** and keep them as spares. Hold the shield so the "M0 M1 M2" print is readable to see which row is which.
+  - Socket layout on your shield: **Z** top-left, **X** top-right, **A** bottom-left (red socket), **Y** bottom-right. Each socket's 4-pin motor header sits just beside its letter.
+- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear. *(4 Dec: the close-up didn't include this block. It's on the left edge, beside the EN/GND and X/Y/Z/A.STEP/DIR pin column. In the first photo it showed only coloured pin headers and no jumpers. With no jumpers, the A socket gets no signal and the right Y motor won't move.)*
 - [ ] **EN/GND pins** next to the reset button: **leave open** for now. Option C in 5.6 uses them.
 - [ ] **Pin-mapping check (it's a clone).** Shield on the Uno, everything unpowered, meter on continuity. Shield pin → Uno header pin:
 
@@ -76,6 +78,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
   The other pin of each endstop pair (the outer row) must beep to **GND**. If anything differs from this table, stop and tell me: the wiring plan changes.
 - [ ] **Find the motor-power holes.** Before fitting drivers, beep from the 12–36 V terminal **+** to each socket. One hole per socket beeps: that's where the driver's **VM** pin goes. Mark it with a dot of marker. The hole next to it should beep to the terminal **−** (driver GND).
 - [ ] Inspect the solder side for bridges or flux blobs, especially around the power terminal. The back looked clean in the photo, but check it under a lamp and magnifier.
+- [ ] **Shield on the Uno, seating and USB jack.** Push the shield down evenly until its headers bottom out. Then look along the gap at the Uno's **USB-B socket**: its metal shell sits right under the shield's solder joints. Two layers of electrical or Kapton tape on top of the USB shell stop a short. Check the same for the Uno's DC jack, and never plug anything into that jack.
 - [ ] Nothing in the **Z+/Z−** header (D11 is the spindle PWM output in GRBL 1.1).
 
 ### 1.4 Drivers (TMC2208 V1.2 clone)
@@ -107,6 +110,7 @@ What that means here:
 Buck module setup (your module):
 - Only the **ADJ** pad on the back should be bridged, so the trimmer sets the output. Don't bridge the fixed 5 V pad: we want 5.10 V, not 5.0.
 - Leave **EN** unconnected. Most of these modules pull it on internally; step 3 below confirms it.
+- **Pin order:** go by the labels on the **back** (EN, IN+, GND, VO+). The front has no print, and seen from the front the order is reversed. IN+ and VO+ sit at opposite ends of the GND pin. Swapping them puts 24 V on the Pi.
 
 1. Drivers fitted (VM in the marked hole), **motors unplugged**, Pi not connected, Uno USB not connected. Boards off the breadboard.
 2. Plug the adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity. Write the actual value down.
@@ -226,9 +230,9 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 | Motor coil resistance X / Y-L / Y-R / Z (Ω) | / / / |
 | Shield capacitor voltage rating (all four) | 50 V |
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | |
-| A-clone jumpers on Y-STEP + Y-DIR only? | |
+| M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
 | Driver sense resistor (R100 / R110) | R100 |
-| Buck module listed max input (V) / chip marking | 28 V / |
+| Buck module listed max input (V) / chip marking | 28 V / not readable in photo |
 | Supply at the shield (V) | |
 | Buck OUT, no load / Pi booted / motors moving (V) | / / |
 | Vref X / Y / Z / A (V) | / / / |
