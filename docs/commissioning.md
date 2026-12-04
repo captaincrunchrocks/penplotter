@@ -17,7 +17,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 |---|---|---|
 | **Arduino Uno R3** | Through-hole (DIP) ATmega328P; the USB chip is an **ATmega16U2** (square chip by the USB socket, with JP2 and a second ICSP header) | No CH340 driver needed. Windows shows "Arduino Uno (COMx)". The board has a **RESET-EN** solder pad (see 5.6). Its barrel jack and 25 V capacitors must **never** see 24 V. Power the Uno from USB only. |
 | **CNC shield** | Red Uno shield, printed "CNC SHIELD VER 4.0", "QYF-0996V5.0" on the back. Same layout as the Protoneer V3 (4 driver sockets, 12–36 V terminal, EN/GND pins, A-clone jumper block, endstop header with SpnEn) | It's a clone, so **check its pin mapping with the meter** (1.3) before trusting the brief's D9/D10/D12 table. The capacitor voltage isn't readable in the photo: check it. |
-| **TMC2208 V1.2** | Clone module with a genuine-looking TMC2208 chip. Pins: power side GND, VIO, M2B, M2A, M1A, M1B, GND, VM; logic side DIR, STEP, CLK, PDN, UART, MS2, MS1, EN. Sense resistors look like **R100 (0.100 Ω)** | Vref formula is different from the manual's (Stage 4). The shield's M2 jumper would land on **UART**, so leave M2 empty. |
+| **TMC2208 V1.2** | Clone module with a genuine-looking TMC2208 chip. Pins: power side GND, VIO, M2B, M2A, M1A, M1B, GND, VM; logic side DIR, STEP, CLK, PDN, UART, MS2, MS1, EN. Sense resistors confirmed **R100 (0.100 Ω)** | Vref formula is different from the manual's (Stage 4). The shield's M2 jumper would land on **UART**, so leave M2 empty. |
 | **Buck converter** | "Mini DC-DC" adjustable module: pins EN, IN+, GND, VO+; solder pads on the back for ADJ / 12 / 9 / 5 / 3.3 / 2.5 / 1.8 V; 10 µH inductor | The **maximum input voltage** must be confirmed (Stage 2). Many modules this size are rated 24 V max, which is no margin on a 24 V supply. |
 
 ---
@@ -80,7 +80,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ### 1.4 Drivers (TMC2208 V1.2 clone)
 - [ ] The labels are on the **underside** of the driver. Each driver goes in with its **VM** pin in the hole you marked in 1.3. That puts **EN** at the shield's EN corner, diagonally opposite VM. Check all four twice: a reversed driver burns out at power-up.
-- [ ] Read the two sense resistors next to the chip with a magnifier: **R100** = 0.100 Ω, **R110** = 0.110 Ω. Write it on the Record sheet; Stage 4 depends on it.
+- [x] Sense resistors confirmed **R100** (0.100 Ω), checked 4 Dec 2026. If a replacement driver arrives later, check it again: R110 boards need the other row of the Stage 4 table.
 - [ ] Heatsinks stuck on the chip, not touching any pins or the pot.
 
 ### 1.5 Power chain (adapter unplugged)
@@ -139,10 +139,10 @@ On a TMC2208 the current is set by Vref alone, so you can set it safely with no 
 
    | Sense resistor | Formula (TMC2208 datasheet, internal Vref scaling) | Start at | Never above (0.35 A) |
    |---|---|---|---|
-   | **R100** (what your photo shows) | Vref ≈ I_rms × 1.31 | **0.40 V** (≈ 0.31 A) | 0.46 V |
+   | **R100** (yours, confirmed) | Vref ≈ I_rms × 1.31 | **0.40 V** (≈ 0.31 A) | 0.46 V |
    | R110 (the manual's assumption) | Vref ≈ I_rms × 1.41 | **0.42 V** (≈ 0.30 A) | 0.49 V |
 
-   With R100 resistors the manual's 0.42–0.49 V range gives up to about 0.37 A, which is above the motors' rating. Use the R100 row.
+   With R100 resistors the manual's 0.42–0.49 V range gives up to about 0.37 A, which is above the motors' rating. **Use the R100 row: start at 0.40 V, never above 0.46 V.**
 4. Write all four values on the Record sheet.
 5. **Switch off, wait for the LEDs to go out**, then plug in the four motors (X → X, Y-left → Y, Z → Z, Y-right → A), all with the same plug orientation.
 
@@ -227,7 +227,7 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 | Shield capacitor voltage rating (all four) | 50 V |
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | |
 | A-clone jumpers on Y-STEP + Y-DIR only? | |
-| Driver sense resistor (R100 / R110) | |
+| Driver sense resistor (R100 / R110) | R100 |
 | Buck module listed max input (V) / chip marking | 28 V / |
 | Supply at the shield (V) | |
 | Buck OUT, no load / Pi booted / motors moving (V) | / / |
