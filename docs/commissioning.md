@@ -111,7 +111,7 @@ Buck module setup (your module):
 1. Drivers fitted (VM in the marked hole), **motors unplugged**, Pi not connected, Uno USB not connected. Boards off the breadboard.
 2. Plug the adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity. Write the actual value down.
 3. Measure buck VO+ to GND, then turn its trimmer to **5.10 V**. The pot is very sensitive: small turns. Once set, a dot of nail varnish on the pot stops it drifting.
-4. Recommended load test: a 5 Ω, 10 W resistor across the output draws about 1 A. The output should stay ≥ 5.0 V, and the module should be warm, not too hot to touch, after 5 minutes. A 2.5 Ω, 10 W resistor (2 A) is a harder test of the 2 A recommendation.
+4. Recommended load test: a 5 Ω, 10 W resistor across the output draws about 1 A. The output should stay ≥ 5.0 V, and the module should be warm, not too hot to touch, after 5 minutes. Two of the 5 Ω, 10 W resistors in parallel (2.5 Ω, about 2 A, 10 W total shared) test the 2 A recommendation; keep that test to 1 minute.
 5. Touch-test after 1 minute: nothing else warm. Drivers with no motors should stay cool.
 6. Switch off and unplug.
 
