@@ -224,6 +224,8 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 ## Stage 7 — Raspberry Pi (only after the machine works over the laptop)
 
 1. 24 V **off**. Connect buck OUT+ → Pi **pin 2**, OUT− → Pi **pin 6**. Check with a pinout diagram first. 24 V on pin 2 kills the Pi.
+   - The GPIO 5 V pin has **no fuse and no reverse-polarity protection**. Before pushing the plug onto the pins, power up and measure at the plug: red probe on the wire for pin 2 must read **+5.10 V**.
+   - **Never** plug the Pi's USB-C adapter in while the buck feeds the GPIO pins: the two supplies fight each other.
 2. Power on. Measure 5 V on Pi pin 2 while the Pi is booting **and** while the motors are moving: it must stay **≥ 4.95 V**. If it sags, raise the buck to 5.15 V, or use thicker or shorter wires.
 3. SSH in: `vcgencmd get_throttled` must print `throttled=0x0` after a 10-minute plot.
 4. OLED: `i2cdetect -y 1` shows `3c`.
