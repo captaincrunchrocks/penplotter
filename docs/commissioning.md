@@ -160,6 +160,13 @@ On a TMC2208 the current is set by Vref alone, so you can set it safely with no 
 
 ## Stage 5 — Motion with the test sketch, then GRBL
 
+### 5.0 Bench spin test (motors loose on the bench, jumpers optional)
+You can do this before the jumper caps arrive.
+- **No microstep jumpers is safe.** The TMC2208's MS1/MS2 inputs default low, giving **1/8 step**. Everything works; moves are just half the distance.
+- Lay each motor on the bench with a strip of tape on the shaft as a flag. With GRBL and `$100=80`, a 40 mm move (`$J=G91 G21 X40 F1000`) turns the shaft **½ turn at 1/8** and **1 full turn at 1/16**. This is also how you prove the jumpers later.
+- **A socket without clone jumpers:** it gets no step signal, so a motor on A only holds. To test the A **driver** now, put a temporary clone link in with the kit's female-female jumper wires (F6) once we've confirmed the block's pinout, or swap drivers between sockets (power off).
+- Never swap motor plugs or drivers with power on.
+
 ### 5.1 Each axis, 10 mm moves (test sketch)
 Put the gantry and head roughly in the middle by hand first. Switch on 24 V.
 
