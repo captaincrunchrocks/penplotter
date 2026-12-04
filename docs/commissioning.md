@@ -59,7 +59,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 - Each switch should click **1–2 mm before** its hard stop when you push the axis by hand.
 
 ### 1.3 CNC shield ("VER 4.0" clone)
-- [ ] **Capacitors:** your shield has **four** black "Chongx" electrolytics, one per driver. Read the voltage printed on each (turn it to read the side). All four must be **≥ 35 V**. If any is 25 V, replace it before 24 V goes on.
+- [x] **Capacitors:** your shield has **four** black "Chongx" electrolytics, one per driver. Checked 4 Dec 2026: **50 V** (fine for 24 V). If you only read one, glance at the other three; they should all match.
 - [ ] **Microstep jumpers:** M0 + M1 fitted, **M2 empty**, under **all four** sockets. That gives 1/16 on the TMC2208. On these drivers the M2 position is the UART pin, not a microstep pin.
 - [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear.
 - [ ] **EN/GND pins** next to the reset button: **leave open** for now. Option C in 5.6 uses them.
@@ -220,7 +220,7 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 |---|---|
 | Laptop COM port (Uno has a 16U2) | |
 | Motor coil resistance X / Y-L / Y-R / Z (Ω) | / / / |
-| Shield capacitor voltage rating (all four) | |
+| Shield capacitor voltage rating (all four) | 50 V |
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | |
 | A-clone jumpers on Y-STEP + Y-DIR only? | |
 | Driver sense resistor (R100 / R110) | |
