@@ -27,6 +27,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 ### Tools and parts
 | Item | Why |
 |---|---|
+| **2.54 mm jumper caps, bag of 20+** | Your shield shipped with none: 8 for microstepping (M0 + M1 × 4) + 2 for the A-axis clone |
 | Digital multimeter with sharp probes | Coil pairs, polarity, 5.10 V, Vref |
 | Ceramic or plastic trim screwdriver | Vref pots (a metal one can short the pot to the heatsink) |
 | 0.5 mm² red/black wire, thin signal wire, heat-shrink, ferrules or crimps | Power chain, switches |
@@ -61,9 +62,10 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 ### 1.3 CNC shield ("VER 4.0" clone)
 - [x] **Capacitors:** your shield has **four** black "Chongx" electrolytics, one per driver. Checked 4 Dec 2026: **50 V** (fine for 24 V). If you only read one, glance at the other three; they should all match.
 - [ ] **Microstep jumpers:** M0 + M1 fitted, **M2 empty**, under **all four** sockets. That gives 1/16 on the TMC2208. On these drivers the M2 position is the UART pin, not a microstep pin.
-  - Your 4 Dec close-up looks like **all three** jumpers (M0, M1, M2) are fitted on each block, which is how these shields often ship. **Pull the M2 jumper off all four blocks** and keep them as spares. Hold the shield so the "M0 M1 M2" print is readable to see which row is which.
+  - **Your shield came with no jumpers at all** (confirmed 4 Dec; the black blocks in the photo are bare pin headers). You need **8 jumper caps** for M0 + M1 on four sockets, plus **2** for the A-axis clone. They're standard **2.54 mm (0.1") jumper caps**; buy a bag of 20+ so you have spares.
+  - With no microstep jumpers, the TMC2208 runs at **1/8** instead of 1/16, so every move is **half** the commanded distance with `$100=80`. Stage 5.1 catches this: a 10 mm command that moves about 5 mm means jumpers are missing.
   - Socket layout on your shield: **Z** top-left, **X** top-right, **A** bottom-left (red socket), **Y** bottom-right. Each socket's 4-pin motor header sits just beside its letter.
-- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear. *(4 Dec: the close-up didn't include this block. It's on the left edge, beside the EN/GND and X/Y/Z/A.STEP/DIR pin column. In the first photo it showed only coloured pin headers and no jumpers. With no jumpers, the A socket gets no signal and the right Y motor won't move.)*
+- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear. *(4 Dec: the close-up didn't include this block. It's on the left edge, beside the EN/GND and X/Y/Z/A.STEP/DIR pin column. Confirmed: no jumpers fitted. With no jumpers, the A socket gets no signal and the right Y motor won't move. **Send a photo of this block before fitting the two jumpers**, so we confirm which pins are the Y positions.)*
 - [ ] **EN/GND pins** next to the reset button: **leave open** for now. Option C in 5.6 uses them.
 - [ ] **Pin-mapping check (it's a clone).** Shield on the Uno, everything unpowered, meter on continuity. Shield pin → Uno header pin:
 
@@ -161,8 +163,8 @@ Put the gantry and head roughly in the middle by hand first. Switch on 24 V.
 
 | Command | Expected | If wrong |
 |---|---|---|
-| `x+` | Head moves **right** 10 mm | Note it; we fix direction later with `$3` |
-| `y+` | Gantry moves **away from you** 10 mm, **both sides together** | Gantry twists or buzzes: the Y motors are fighting. **Power off**, turn the Y-right (A) plug around |
+| `x+` | Head moves **right** 10 mm | Note it; we fix direction later with `$3`. Moves about **5 mm**? That driver is missing its M0/M1 jumpers (1/8 step) |
+| `y+` | Gantry moves **away from you** 10 mm, **both sides together**. Only the left side moves? The A-clone jumpers are missing | Gantry twists or buzzes: the Y motors are fighting. **Power off**, turn the Y-right (A) plug around |
 | `z+` | Pen slide **lifts** | Note it |
 
 - If a motor buzzes but doesn't turn: one coil is open or wired to the wrong pins. Power off and recheck Stage 1.1.
