@@ -18,7 +18,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 | **Arduino Uno R3** | Through-hole (DIP) ATmega328P; the USB chip is an **ATmega16U2** (square chip by the USB socket, with JP2 and a second ICSP header) | No CH340 driver needed. Windows shows "Arduino Uno (COMx)". The board has a **RESET-EN** solder pad (see 5.6). Its barrel jack and 25 V capacitors must **never** see 24 V. Power the Uno from USB only. |
 | **CNC shield** | Red Uno shield, printed "CNC SHIELD VER 4.0", "QYF-0996V5.0" on the back. Same layout as the Protoneer V3 (4 driver sockets, 12–36 V terminal, EN/GND pins, A-clone jumper block, endstop header with SpnEn) | It's a clone, so **check its pin mapping with the meter** (1.3) before trusting the brief's D9/D10/D12 table. The capacitor voltage isn't readable in the photo: check it. |
 | **TMC2208 V1.2** | Clone module with a genuine-looking TMC2208 chip. Pins: power side GND, VIO, M2B, M2A, M1A, M1B, GND, VM; logic side DIR, STEP, CLK, PDN, UART, MS2, MS1, EN. Sense resistors confirmed **R100 (0.100 Ω)** | Vref formula is different from the manual's (Stage 4). The shield's M2 jumper would land on **UART**, so leave M2 empty. |
-| **Buck converter** | "Mini DC-DC" adjustable module: pins EN, IN+, GND, VO+; solder pads on the back for ADJ / 12 / 9 / 5 / 3.3 / 2.5 / 1.8 V; 10 µH inductor | The **maximum input voltage** must be confirmed (Stage 2). Many modules this size are rated 24 V max, which is no margin on a 24 V supply. |
+| **Pi power** | **Changed 4 Dec 2026:** the Pi runs from its own **USB-C 5 V 3 A wall adapter**. The buck module is not used. | Simpler and safer: USB-C goes through the Pi's own fuse and protection. The Pi now has a separate power switch from the 24 V motor supply; see the power-up and power-down order in Stage 7. |
 
 ---
 
@@ -91,39 +91,23 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 - [ ] The microstep jumpers sit **under** the drivers. Fit the M0 + M1 caps first, then seat the drivers. If a driver is already in, pull it straight up with power off, fit the caps, and reseat it with VM in the marked hole.
 
 ### 1.5 Power chain (adapter unplugged)
-- [ ] DC jack centre pin goes to the **+** side. Check continuity from the jack centre pin, through the rocker switch, to the shield's **+** terminal and the buck **IN+**.
-- [ ] GND goes from the jack sleeve straight to the shield **−** and the buck **IN−**.
+- [ ] DC jack centre pin goes to the **+** side. Check continuity from the jack centre pin, through the rocker switch, to the shield's **+** terminal.
+- [ ] GND goes from the jack sleeve straight to the shield **−**.
 - [ ] Switch off: no continuity from the jack centre pin to the shield +. Switch on: continuity.
 - [ ] No short: the shield + and − terminals do **not** read ~0 Ω to each other. A slowly rising reading, as the capacitor charges, is normal.
-- [ ] Buck **OUT** is **not yet connected to the Pi**.
 
 **Pass:** all the boxes above are ticked and the Record sheet has the motor resistances.
 
 ---
 
-## Stage 2 — First power: supply and buck only (no Pi, no motors)
+## Stage 2 — First power: 24 V supply only (no Pi, no motors)
 
-**Buck module rating (seller listing, 4 Dec 2026):** input 4.5–28 V, output 0.8–20 V adjustable, 3 A max (**≤ 2 A recommended** for stable operation), 1.5 MHz, over-temperature protection.
+1. Drivers fitted (VM in the marked hole), **motors unplugged**, Uno USB not connected. Boards off the breadboard.
+2. Plug the 24 V adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity. Write the actual value down.
+3. Touch-test after 1 minute: nothing warm. Drivers with no motors should stay cool.
+4. Switch off and unplug.
 
-What that means here:
-- **Input 28 V max on a 24 V rail: usable, with a thin margin** (about 4 V). The shield's 50 V capacitors on the same rail help soak up spikes from decelerating motors. Add some cheap insurance: solder a **100–470 µF, ≥ 35 V electrolytic** across the buck's IN+ / GND, right at the module.
-- **Current: plan on 2 A, not 3 A.** A Pi 4 running Pi OS Lite with no screen, the Uno and the OLED on it normally draws well under 2 A. It only gets near 3 A with power-hungry USB devices attached, so **don't plug other USB devices into the Pi** on this supply. Stage 7 confirms it under real load (`get_throttled`).
-- **The listing doesn't quite match the photo.** The listing mentions a multi-turn pot and separate IN−/OUT− pins. Your board has a small single-turn trimmer and pins EN, IN+, GND, VO+ (input and output share GND), so the listing may be generic. If you can read the 6-pin chip's marking (next to the inductor, under a magnifier), send it and I'll check the real input limit.
-- If Stage 7 shows under-voltage, or the module runs hot, replace it with a 5 V buck rated **≥ 36 V in and ≥ 3 A continuous**.
-
-Buck module setup (your module):
-- Only the **ADJ** pad on the back should be bridged, so the trimmer sets the output. Don't bridge the fixed 5 V pad: we want 5.10 V, not 5.0.
-- Leave **EN** unconnected. Most of these modules pull it on internally; step 3 below confirms it.
-- **Pin order:** go by the labels on the **back** (EN, IN+, GND, VO+). The front has no print, and seen from the front the order is reversed. IN+ and VO+ sit at opposite ends of the GND pin. Swapping them puts 24 V on the Pi.
-
-1. Drivers fitted (VM in the marked hole), **motors unplugged**, Pi not connected, Uno USB not connected. Boards off the breadboard.
-2. Plug the adapter in, switch on. Measure at the shield terminal: **23.5–24.5 V**, correct polarity. Write the actual value down.
-3. Measure buck VO+ to GND, then turn its trimmer to **5.10 V**. The pot is very sensitive: small turns. Once set, a dot of nail varnish on the pot stops it drifting.
-4. Recommended load test: a 5 Ω, 10 W resistor across the output draws about 1 A. The output should stay ≥ 5.0 V, and the module should be warm, not too hot to touch, after 5 minutes. Two of the 5 Ω, 10 W resistors in parallel (2.5 Ω, about 2 A, 10 W total shared) test the 2 A recommendation; keep that test to 1 minute.
-5. Touch-test after 1 minute: nothing else warm. Drivers with no motors should stay cool.
-6. Switch off and unplug.
-
-**Pass:** input capacitor fitted on the buck; 24 V at the shield; 5.10 V at the buck; nothing hot.
+**Pass:** 24 V at the shield, correct polarity, nothing warm.
 
 ---
 
@@ -223,15 +207,20 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 
 ## Stage 7 — Raspberry Pi (only after the machine works over the laptop)
 
-1. 24 V **off**. Connect buck OUT+ → Pi **pin 2**, OUT− → Pi **pin 6**. Check with a pinout diagram first. 24 V on pin 2 kills the Pi.
-   - The GPIO 5 V pin has **no fuse and no reverse-polarity protection**. Before pushing the plug onto the pins, power up and measure at the plug: red probe on the wire for pin 2 must read **+5.10 V**.
-   - **Never** plug the Pi's USB-C adapter in while the buck feeds the GPIO pins: the two supplies fight each other.
-2. Power on. Measure 5 V on Pi pin 2 while the Pi is booting **and** while the motors are moving: it must stay **≥ 4.95 V**. If it sags, raise the buck to 5.15 V, or use thicker or shorter wires.
-3. SSH in: `vcgencmd get_throttled` must print `throttled=0x0` after a 10-minute plot.
-4. OLED: `i2cdetect -y 1` shows `3c`.
-5. Move the Uno's USB cable from the laptop to the Pi.
+The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry Pi 15 W supply, or one whose label says **5.1 V ⎓ 3 A**). Phone chargers that only list "PD" or "5 V 2 A" are not enough: the Pi 4 takes plain 5 V and shows under-voltage on weak supplies.
 
-**Pass:** throttled = 0x0 under load, OLED at 0x3C.
+1. Plug the USB-C adapter into the Pi. Nothing goes on GPIO pins 2/4 (5 V).
+2. SSH in: `vcgencmd get_throttled` must print `throttled=0x0`, at idle **and** after a 10-minute plot.
+3. OLED: `i2cdetect -y 1` shows `3c`.
+4. Move the Uno's USB cable from the laptop to the Pi. The Uno is now powered by the Pi.
+
+**Two supplies: power-up and power-down order**
+- **On:** Pi (USB-C) first, wait for it to boot, then the 24 V rocker switch.
+- **Off:** 24 V rocker off first, then `sudo shutdown -h now` on the Pi (or the web page's shutdown, once it exists), then unplug USB-C. Pulling the Pi's power without a shutdown can corrupt the SD card.
+- **If 24 V goes off while the Pi and Uno stay on**, GRBL can't tell. Its position counter is still running, but the motors have let go and the pen slide has dropped. **Always re-home after switching the 24 V supply back on.** The software will remind you.
+- The case's back panel needs an opening for the USB-C cable (or a panel-mount USB-C extension).
+
+**Pass:** throttled = 0x0 under load, OLED at 0x3C, Uno visible from the Pi.
 
 ---
 
@@ -245,9 +234,8 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | Y (4 Dec) |
 | M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
 | Driver sense resistor (R100 / R110) | R100 |
-| Buck module listed max input (V) / chip marking | 28 V / not readable in photo |
 | Supply at the shield (V) | |
-| Buck OUT, no load / Pi booted / motors moving (V) | / / |
+| Pi USB-C adapter label (V / A) | |
 | Vref X / Y / Z / A (V) | / / / |
 | Y-R plug reversed? (Y/N) | |
 | Motor temperature after 10 min (cool / warm / hot) | |
