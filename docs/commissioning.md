@@ -237,6 +237,7 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
 | Driver sense resistor (R100 / R110) | R100 |
 | Driver that shorted the Uno's 5 V (5 Dec): socket / meter result / verdict | A / VIO–GND reads different from the 3 good drivers / faulty, replace |
+| Driver with no holding torque (5 Dec): socket / test / verdict | Z / Vref 0.40 V, swapped with X: the fault followed the driver / faulty (probably from running at 1.3 V), replace. Two good drivers left (X, Y). |
 | Supply at the shield (V) | |
 | Pi USB-C adapter label (V / A) | |
 | Vref as delivered (V) | 1.3 on all |
