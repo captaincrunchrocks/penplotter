@@ -74,3 +74,35 @@ Do **not** edit `config.h` or any other GRBL file. This project uses stock GRBL 
 
 ### Going back to the test sketch
 Upload `plotter_motor_test.ino` again (section A). GRBL's settings stay in EEPROM and are there again the next time you flash GRBL.
+
+---
+
+## Troubleshooting and background
+
+| Symptom | Cause / fix |
+|---|---|
+| Upload fails: `Access is denied` / `port busy` | Another program has the COM port open (Serial Monitor in a second window, UGS, Cura...). Only one program can use the port at a time. Close it and upload again. |
+| Compile warning `Low memory available, stability problems may occur` | Normal for GRBL. It is built to use almost all of the Uno's RAM. Upload anyway. |
+| `grbl` doesn't appear under File → Examples | The wrong folder was copied: `libraries\grbl` must contain `grbl.h` directly, not another `grbl-1.1h...` folder. Restart the IDE after fixing. |
+| Garbage text in Serial Monitor | Baud is not 115200. |
+| Nothing appears after the port opens | Press the Uno's reset button, or send `$I`. |
+| `error:3` on a `$` line | Typo or extra text. Send exactly `$100=80.000` with no comment. |
+| `error:20` / `error:2` | A comment or blank text was sent. Skip `#` lines. |
+| A one-off message about restoring defaults or `error:7` right after the first flash | GRBL found blank or old settings and wrote its defaults. Normal once; then load our settings. |
+| A setting reads back wrong in `$$` | Send that one line again and recheck. |
+| Motors switch off a moment after each move | `$1` is still the default (25). Send `$1=255`. |
+
+**Why one line at a time:** GRBL stores each `$` setting in EEPROM, and while it writes, it ignores incoming serial characters. If you paste a block of lines, characters get lost and settings end up partly written. Send one line, wait for `ok`, then send the next. The plotter software will do it the same way, one line at a time after you confirm.
+
+**Pins:** stock GRBL 1.1h for the Uno uses exactly this shield's pin map: STEP D2/D3/D4, DIR D5/D6/D7, EN D8, limits X D9, Y D10, **Z D12** (GRBL moves Z-limit to D12 because the variable spindle uses D11). No `config.h` change is needed.
+
+**Useful commands:**
+| Command | What it shows |
+|---|---|
+| `$I` | Version and build |
+| `$$` | All settings |
+| `$#` | Work offsets (G54 etc.) |
+| `$G` | Parser state (G21 mm, G90 absolute ...) |
+| `?` | Live status, e.g. `<Idle\|MPos:0.000,0.000,0.000\|Bf:15,128\|FS:0,0>`; `Pn:` appears when a switch is pressed |
+| `$X` | Unlock after an alarm |
+| Ctrl-X (0x18) | Soft reset. Serial Monitor can't send it, use UGS. |
