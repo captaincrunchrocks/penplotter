@@ -221,6 +221,8 @@ class Controller:
         self._poller.start()
         self.wait_status(lambda s: True, 2.0)  # so the state is known before anything else
         self._log("info", f"Connected: {self.banner or 'GRBL (no banner, Uno did not reset)'}")
+        if self.banner and not self.banner.startswith("Grbl 1.1"):
+            self._log("error", f"This software needs GRBL 1.1h, but the Uno says '{self.banner}'. Flash GRBL 1.1h.")
         try:
             self.read_settings()
         except GrblError as exc:
@@ -430,7 +432,9 @@ class Controller:
                 self.job.acked += 1
             return
         code = int(line[6:]) if line[6:].isdigit() else -1
-        text = error_text(code)
+        # GRBL 1.1 only sends numbers; text after 'error:' means an older or different firmware
+        text = error_text(code) if code >= 0 else (
+            f"Controller replied '{line}' (not GRBL 1.1 format: is GRBL 1.1h flashed?)")
         self.last_error = f"error {code}: {text}"
         self._log("error", f"error {code}: {text}")
         if waiter:
