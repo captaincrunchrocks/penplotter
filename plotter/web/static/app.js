@@ -37,7 +37,7 @@ function hms(s) { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Ma
 document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
-  if (b.dataset.tab === "settings") { loadConfig(); if (S.state && S.state.connected) loadGrbl(); }
+  if (b.dataset.tab === "settings") { loadConfig(); run(pollUpdate); if (S.state && S.state.connected) loadGrbl(); }
   if (b.dataset.tab === "plot") { loadFiles(); drawPreview(); }
 });
 
@@ -330,6 +330,51 @@ $("applyDefaults").onclick = () => run(async () => {
   loadGrbl();
 });
 
+// ------------------------------------------------------------------ software updates
+function renderUpdate(st, enabled) {
+  $("swVersion").textContent = st.current || "—";
+  $("updRepo").textContent = S.cfg.update_repo || "";
+  if (!enabled) {
+    $("swMode").textContent = "(running from source: updates come with git pull)";
+    ["updCheck", "updDownload", "updInstall"].forEach((id) => $(id).classList.add("hidden"));
+    return;
+  }
+  const info = st.info, avail = info && info.available;
+  $("updDownload").classList.toggle("hidden", !(avail && ["ready", "error"].includes(st.state) && info.installer));
+  $("updInstall").classList.toggle("hidden", st.state !== "downloaded");
+  $("updBar").classList.toggle("hidden", st.state !== "downloading");
+  $("updFill").style.width = Math.round((st.progress || 0) * 100) + "%";
+  let msg = "";
+  if (st.state === "checking") msg = "Checking GitHub…";
+  else if (st.state === "error") msg = "⚠ " + st.error;
+  else if (st.state === "downloading") msg = `Downloading ${Math.round(st.progress * 100)}%…`;
+  else if (st.state === "downloaded") msg = `Version ${info.latest} downloaded and verified. Ready to install.`;
+  else if (info && avail) msg = `Version ${info.latest} is available (you have ${st.current}).` + (info.installer ? "" : " No installer attached to this release.");
+  else if (info) msg = `You have the latest version (${st.current}).`;
+  $("updStatus").textContent = msg;
+  $("updNotes").textContent = avail ? (info.name + "\n\n" + (info.notes || "")) : "";
+  $("updNotes").classList.toggle("hidden", !avail);
+  const bar = $("updateBar");
+  bar.classList.toggle("hidden", !avail || S.updateDismissed);
+  if (avail) $("updateBarText").textContent = `Update available: version ${info.latest}`;
+}
+async function pollUpdate() {
+  const r = await api("GET", "/api/update");
+  renderUpdate(r.status, r.enabled);
+  if (r.status.state === "downloading" || r.status.state === "checking") setTimeout(pollUpdate, 500);
+  return r;
+}
+$("updCheck").onclick = () => run(async () => { await api("POST", "/api/update/check"); await pollUpdate(); });
+$("updDownload").onclick = () => run(async () => { await api("POST", "/api/update/download"); pollUpdate(); });
+$("updInstall").onclick = () => run(async () => {
+  if (!await confirmDlg("Install the update?", "<p>The USB connection is closed (motors stay powered), the installer runs, and the app restarts by itself in about a minute.</p>", "Install")) return;
+  const r = await api("POST", "/api/update/install", { confirm: true });
+  toast(r.note);
+});
+document.querySelector('[data-cfg="check_updates"]').onchange = (e) =>
+  run(() => api("POST", "/api/config", { check_updates: e.target.checked }));
+$("updateBarBtn").onclick = () => { document.querySelector('.tabs [data-tab="settings"]').click(); };
+
 // ------------------------------------------------------------------ start
 (async () => {
   await run(loadConfig);
@@ -338,4 +383,8 @@ $("applyDefaults").onclick = () => run(async () => {
   render(st);
   connectEvents();
   loadFiles();
+  const u = await run(pollUpdate);
+  if (u && u.enabled && S.cfg.check_updates && u.status.state === "idle") {
+    run(async () => { await api("POST", "/api/update/check"); await pollUpdate(); });
+  }
 })();

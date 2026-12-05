@@ -4,8 +4,9 @@ Control software and bring-up docs for a home-built A5 pen plotter (rev 2): Ardu
 
 | Path | What it is |
 |---|---|
-| `docs/software.md` | **Plotter software: install on Windows, use, safety rules** |
-| `plotter/` | The control software (web UI + GRBL streamer + SVG to G-code). Start: `python -m plotter.app --sim` |
+| `docs/software.md` | **A5 Plotter desktop app: install, updates, use, safety rules, releasing** |
+| `plotter/` | The control software (app window + GRBL streamer + SVG to G-code). Start: `python -m plotter.desktop --sim` |
+| `packaging/`, `.github/workflows/` | Windows installer build and automatic GitHub Releases |
 | `tests/` | pytest suite, runs against the built-in GRBL simulator only |
 | `test_files/` | Calibration square, first-plot star, letter F orientation test |
 | `docs/commissioning.md` | Step-by-step electronics bring-up plan with a record sheet |

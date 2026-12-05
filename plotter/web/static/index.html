@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A5 Plotter</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icon.png">
 </head>
 <body>
 <header class="top">
@@ -23,6 +24,11 @@
   <button id="connectBtn">Connect</button>
   <button id="disconnectBtn" class="ghost hidden">Disconnect</button>
   <span class="hint">Close Arduino Serial Monitor / UGS first: only one program can use the port.</span>
+</section>
+
+<section id="updateBar" class="updatebar hidden">
+  <span id="updateBarText"></span>
+  <button id="updateBarBtn" class="ghost">Details</button>
 </section>
 
 <section id="alarmBar" class="alarm hidden">
@@ -191,6 +197,22 @@
       <a class="ghost btnlink" href="/api/grbl/backup">Backup to file</a>
     </div>
     <table class="settings"><thead><tr><th>$</th><th>Value</th><th>Meaning</th><th></th></tr></thead><tbody id="grblRows"></tbody></table>
+  </div>
+
+  <div class="card" id="softwareCard">
+    <h3>Software</h3>
+    <div>Version <b id="swVersion">—</b> <span id="swMode" class="hint"></span></div>
+    <div class="row wrap">
+      <button id="updCheck" class="ghost">Check for updates</button>
+      <button id="updDownload" class="hidden">Download update</button>
+      <button id="updInstall" class="warn hidden">Install and restart</button>
+      <label class="check"><input data-cfg="check_updates" type="checkbox"> Check when the app starts</label>
+    </div>
+    <div class="bar big hidden" id="updBar"><div id="updFill"></div></div>
+    <div id="updStatus" class="hint"></div>
+    <pre id="updNotes" class="notes hidden"></pre>
+    <p class="hint">Updates come from GitHub Releases of <span id="updRepo"></span>. Nothing installs without your click,
+      and never while a plot is running. The installer is checked against its published SHA-256 first.</p>
   </div>
 </section>
 </main>

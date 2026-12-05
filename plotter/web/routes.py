@@ -33,7 +33,14 @@ STATIC = Path(__file__).parent / "static"
 KEEP_MACHINE_VALUE = {3, 20, 22}
 
 
-def create_app(ctrl: Controller, settings: config.Settings, simulated: bool) -> Flask:
+def create_app(
+    ctrl: Controller,
+    settings: config.Settings,
+    simulated: bool,
+    updater=None,
+    on_quit=None,
+) -> Flask:
+    """on_quit: called to close the app after an update installer has been started."""
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = settings.upload_limit_mb * 1024 * 1024
     data = config.data_dir()
@@ -400,5 +407,57 @@ def create_app(ctrl: Controller, settings: config.Settings, simulated: bool) -> 
     def api_job_resume():
         ctrl.resume()
         return ok()
+
+    # ------------------------------------------------------------------ software updates
+    @app.get("/api/update")
+    def api_update_status():
+        if updater is None:
+            return ok(enabled=False, status={"current": __version__, "state": "disabled"})
+        return ok(enabled=True, status=updater.status())
+
+    @app.post("/api/update/check")
+    def api_update_check():
+        if updater is None:
+            return fail("Updates are only available in the installed desktop app.")
+        return ok(status=updater.check())
+
+    @app.post("/api/update/download")
+    def api_update_download():
+        if updater is None:
+            return fail("Updates are only available in the installed desktop app.")
+        from ..updater import UpdateError
+
+        try:
+            updater.start_download()
+        except UpdateError as exc:
+            return fail(str(exc))
+        return ok(status=updater.status())
+
+    @app.post("/api/update/install")
+    def api_update_install():
+        if updater is None:
+            return fail("Updates are only available in the installed desktop app.")
+        if not body().get("confirm"):
+            return fail("Confirmation required", 428)
+        if ctrl.job and ctrl.job.active:
+            return fail("A job is running. Finish or stop it before updating.")
+        if ctrl.connected and ctrl.state not in ("Idle", "Alarm"):
+            return fail(f"The machine is {ctrl.state}. Wait until it is Idle before updating.")
+        st = updater.status()
+        if st["state"] != "downloaded" or updater.file is None:
+            return fail("Download the update first.")
+        from ..updater import UpdateError, launch_installer
+
+        if ctrl.connected:
+            ctrl.disconnect()  # motors stay energised: closing the port does not reset the Uno
+        try:
+            launch_installer(updater.file)
+        except (UpdateError, OSError) as exc:
+            return fail(str(exc))
+        if on_quit:
+            import threading
+
+            threading.Timer(1.0, on_quit).start()
+        return ok(note="Installer started. The app closes now and restarts when the update is done.")
 
     return app

@@ -1,10 +1,11 @@
-"""Start the plotter web app.
+"""Start the plotter as a local web server (developer mode, and later the Raspberry Pi).
 
     python -m plotter.app --sim             # simulated GRBL, no hardware needed
     python -m plotter.app --port COM5       # real Uno on the laptop (Windows)
     python -m plotter.app --port /dev/ttyACM0 --host 0.0.0.0   # on the Pi
 
 Then open http://localhost:8080 (on the Pi: http://plotter.local:8080).
+For the Windows desktop app (own window, updates) see plotter/desktop.py.
 """
 
 from __future__ import annotations
@@ -17,6 +18,34 @@ from . import __version__, config
 from .grbl.controller import Controller
 from .grbl.simulator import GrblSimulator
 from .grbl.transport import SerialTransport
+
+log = logging.getLogger("plotter")
+
+
+def build(simulate: bool, sim_speed: float = 1.0, with_updater: bool = False, on_quit=None):
+    """Create settings, controller and the Flask app. Returns (app, ctrl, settings)."""
+    settings = config.load()
+    sim = GrblSimulator(speed=sim_speed) if simulate else None
+
+    def factory(port: str):
+        if port == "SIM":
+            if sim is None:
+                raise OSError("Simulator not enabled: start with --sim")
+            return sim
+        return SerialTransport(port, settings.baud)
+
+    ctrl = Controller(factory, pen_up_z=lambda: settings.pen_up_z)
+    ctrl.auto_reconnect = settings.auto_reconnect
+    updater = None
+    if with_updater:
+        from .updater import Updater
+
+        updater = Updater(__version__, lambda: settings.update_repo)
+
+    from .web.routes import create_app
+
+    app = create_app(ctrl, settings, simulated=bool(sim), updater=updater, on_quit=on_quit)
+    return app, ctrl, settings
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -35,23 +64,7 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.DEBUG if args.debug else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    log = logging.getLogger("plotter")
-    settings = config.load()
-    sim = GrblSimulator(speed=args.sim_speed) if args.sim else None
-
-    def factory(port: str):
-        if port == "SIM":
-            if sim is None:
-                raise OSError("Simulator not enabled: start with --sim")
-            return sim
-        return SerialTransport(port, settings.baud)
-
-    ctrl = Controller(factory, pen_up_z=lambda: settings.pen_up_z)
-    ctrl.auto_reconnect = settings.auto_reconnect
-
-    from .web.routes import create_app
-
-    app = create_app(ctrl, settings, simulated=bool(sim))
+    app, ctrl, settings = build(args.sim, args.sim_speed)
     port = "SIM" if args.sim else (args.port or "")
     if args.port and not args.sim:
         settings.serial_port = args.port
@@ -62,7 +75,7 @@ def main(argv: list[str] | None = None) -> None:
             log.warning("Could not connect to %s: %s", port, exc)
 
     url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.http_port}"
-    log.info("Plotter software %s on %s%s", __version__, url, " (SIMULATOR)" if sim else "")
+    log.info("Plotter software %s on %s%s", __version__, url, " (SIMULATOR)" if args.sim else "")
     if not args.no_browser:
         try:
             webbrowser.open(url)

@@ -1,12 +1,12 @@
 [project]
 name = "plotter"
-version = "0.3.0"
+version = "0.4.0"
 description = "Control software for the home-built A5 pen plotter rev 2 (stock GRBL 1.1h)"
 requires-python = ">=3.11"
-dependencies = ["flask>=3.0", "waitress>=3.0", "pyserial>=3.5", "svgelements>=1.9"]
+dependencies = ["flask>=3.0", "waitress>=3.0", "pyserial>=3.5", "svgelements>=1.9", "pywebview>=5.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

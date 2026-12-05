@@ -1,0 +1,147 @@
+"""Windows desktop app: the plotter UI in its own window, with updates from GitHub Releases.
+
+    A5Plotter.exe              # installed app (built by GitHub Actions)
+    python -m plotter.desktop  # same thing from source
+    python -m plotter.desktop --sim
+
+The UI is the same local web page as `python -m plotter.app`, served on 127.0.0.1 only
+(not reachable from the network) and shown in a native window (Microsoft Edge WebView2,
+already part of Windows 10/11). If the window can't open, it falls back to the browser.
+The app does NOT connect to the Uno by itself: connecting resets the Uno, so you click Connect.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import logging.handlers
+import os
+import socket
+import sys
+import threading
+import webbrowser
+
+from . import __version__, config
+
+log = logging.getLogger("plotter")
+
+
+def _setup_logging(debug: bool) -> None:
+    logdir = config.data_dir() / "logs"
+    logdir.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [
+        logging.handlers.RotatingFileHandler(logdir / "plotter.log", maxBytes=2_000_000, backupCount=3,
+                                             encoding="utf-8")
+    ]
+    if sys.stderr is not None:  # windowed .exe has no console
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.DEBUG if debug else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=handlers)
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="A5Plotter", description="A5 pen plotter desktop app")
+    ap.add_argument("--sim", action="store_true", help="simulated GRBL, no hardware")
+    ap.add_argument("--sim-speed", type=float, default=1.0)
+    ap.add_argument("--browser", action="store_true", help="use the web browser instead of an app window")
+    ap.add_argument("--debug", action="store_true", help="log every G-code line")
+    args = ap.parse_args(argv)
+    _setup_logging(args.debug)
+
+    window_ref: dict = {}
+
+    def quit_app() -> None:
+        w = window_ref.get("window")
+        if w is not None:
+            try:
+                w.destroy()
+                return
+            except Exception:
+                pass
+        os._exit(0)
+
+    from .app import build
+
+    app, ctrl, settings = build(args.sim, args.sim_speed, with_updater=True, on_quit=quit_app)
+    if args.sim:
+        try:
+            ctrl.connect("SIM")
+        except Exception as exc:
+            log.warning("Simulator did not start: %s", exc)
+
+    from waitress import create_server
+
+    port = _free_port()
+    server = create_server(app, host="127.0.0.1", port=port, threads=12, channel_timeout=3600)
+    threading.Thread(target=server.run, name="http", daemon=True).start()
+    url = f"http://127.0.0.1:{port}/"
+    log.info("A5 Plotter %s%s at %s", __version__, " (SIMULATOR)" if args.sim else "", url)
+
+    try:
+        shown = False
+        if not args.browser:
+            shown = _run_window(url, ctrl, window_ref)
+        if not shown:
+            webbrowser.open(url)
+            log.info("Running in the browser. Close this window / press Ctrl+C to quit.")
+            threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if ctrl.connected:
+            ctrl.disconnect()  # closing the port leaves the motors energised ($1=255)
+        server.close()
+        log.info("A5 Plotter closed.")
+
+
+def _run_window(url: str, ctrl, window_ref: dict) -> bool:
+    try:
+        import webview
+    except Exception as exc:
+        log.warning("App window not available (%s): using the browser.", exc)
+        return False
+
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    window = webview.create_window(
+        f"A5 Plotter {__version__}", url, width=1200, height=880, min_size=(420, 600),
+        text_select=True, background_color="#15171a",
+    )
+    window_ref["window"] = window
+
+    def on_closing():
+        job = ctrl.job
+        if job is not None and job.active:
+            try:
+                sure = window.create_confirmation_dialog(
+                    "A plot is running",
+                    "Closing stops the plot safely (hold, reset, pen up). Close anyway?",
+                )
+            except Exception:
+                sure = True
+            if not sure:
+                return False
+            try:
+                ctrl.safe_stop()
+            except Exception as exc:
+                log.warning("Stop on close: %s", exc)
+        return True
+
+    window.events.closing += on_closing
+    try:
+        webview.start()
+    except Exception as exc:
+        log.warning("App window failed (%s): using the browser.", exc)
+        window_ref.pop("window", None)
+        return False
+    return True
+
+
+if __name__ == "__main__":
+    main()

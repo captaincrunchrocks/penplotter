@@ -8,12 +8,21 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+
+def resource_root() -> Path:
+    """Folder holding bundled files: the repo when run from source, the app folder when installed."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).resolve().parents[1]
+
+
+REPO_ROOT = resource_root()
 GRBL_SETTINGS_FILE = REPO_ROOT / "arduino" / "grbl_settings.txt"
 
 # Machine envelope (brief 1, 4.1): $130/$131/$132
@@ -51,6 +60,10 @@ class Settings:
     accel_z: float = 300.0  # mm/s^2 TODO(owner): confirm after tuning
 
     upload_limit_mb: int = 20
+
+    # Software updates from GitHub Releases (needs the repo's releases to be public)
+    check_updates: bool = True
+    update_repo: str = "captaincrunchrocks/penplotter"
 
     def validate(self) -> list[str]:
         """Clamp values to safe ranges. Returns a list of what was changed."""
