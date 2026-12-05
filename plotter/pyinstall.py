@@ -197,9 +197,11 @@ def start_app(root: Path, args: list[str] | None = None) -> None:
 def make_lnk(target: str, arguments: str, workdir: str, icon: str, description: str) -> bytes:
     """A Windows shortcut (.lnk, MS-SHLLINK) built without COM or PowerShell.
 
-    Uses LinkInfo + string data only (no ID list), which Explorer resolves from the path.
+    Uses LinkInfo, string data and an environment-variable target block (no ID list).
     """
-    flags = 0x02 | 0x04 | 0x10 | 0x20 | 0x40 | 0x80  # LinkInfo, Name, WorkingDir, Arguments, IconLocation, Unicode
+    # LinkInfo, Name, WorkingDir, Arguments, IconLocation, Unicode, ExpString (target as an
+    # environment-variable string, which Windows resolves even without an ID list)
+    flags = 0x02 | 0x04 | 0x10 | 0x20 | 0x40 | 0x80 | 0x200
     header = struct.pack(
         "<I16sIIQQQIiIHHII", 0x4C,
         bytes.fromhex("0114020000000000c000000000000046"),  # CLSID 00021401-0000-0000-C000-000000000046
@@ -221,7 +223,19 @@ def make_lnk(target: str, arguments: str, workdir: str, icon: str, description: 
         return struct.pack("<H", len(text)) + text.encode("utf-16-le")
 
     strings = s(description) + s(workdir) + s(arguments) + s(icon)
-    return header + link_info + strings + b"\0\0\0\0"
+    exp = _env_path(target)
+    env_block = (struct.pack("<II", 0x314, 0xA0000001)
+                 + exp.encode("ascii", "replace")[:259].ljust(260, b"\0")
+                 + exp.encode("utf-16-le")[:518].ljust(520, b"\0"))
+    return header + link_info + strings + env_block + b"\0\0\0\0"
+
+
+def _env_path(path: str) -> str:
+    """C:\\Users\\me\\AppData\\Local\\x -> %LOCALAPPDATA%\\x (also keeps non-ASCII user names out)."""
+    base = os.environ.get("LOCALAPPDATA")
+    if base and path.lower().startswith(base.lower().rstrip("\\") + "\\"):
+        return "%LOCALAPPDATA%" + path[len(base.rstrip("\\")):]
+    return path
 
 
 def shortcut_dirs() -> list[Path]:

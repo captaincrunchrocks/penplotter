@@ -135,7 +135,10 @@ def test_lnk_structure():
         strings.append(data[pos + 2:pos + 2 + 2 * n].decode("utf-16-le"))
         pos += 2 + 2 * n
     assert strings == ["A5 Plotter", r"C:\A5", '"C:\\A5\\A5Plotter.pyw" --sim', r"C:\A5\icon.ico"]
-    assert data[pos:] == b"\0\0\0\0"
+    size, sig = struct.unpack_from("<II", data, pos)
+    assert (size, sig) == (0x314, 0xA0000001) and flags & 0x200
+    assert data[pos + 8 + 260:pos + 8 + 780].decode("utf-16-le").rstrip("\0") == r"C:\A5\venv\Scripts\pythonw.exe"
+    assert data[pos + 0x314:] == b"\0\0\0\0"
 
 
 def test_updater_python_mode(tmp_path, monkeypatch):
