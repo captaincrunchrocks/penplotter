@@ -240,7 +240,7 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | Supply at the shield (V) | |
 | Pi USB-C adapter label (V / A) | |
 | Vref as delivered (V) | 1.3 on all |
-| Vref X / Y / Z / A (V) | / / / |
+| Vref X / Y / Z / A (V) | 0.40 / 0.40 / 0.40 / (A driver faulty, awaiting replacement) |
 | Y-R plug reversed? (Y/N) | |
 | Motor temperature after 10 min (cool / warm / hot) | |
 | Final `$3` | |
