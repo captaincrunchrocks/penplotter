@@ -43,6 +43,19 @@ jobs:
           if ($p.HasExited) { Get-Content "$env:USERPROFILE\plotter-data\logs\plotter.log" -ErrorAction SilentlyContinue; Write-Error "App exited early"; exit 1 }
           Stop-Process -Id $p.Id -Force
 
+      - name: Smoke test the app window
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\A5Plotter\A5Plotter.exe -ArgumentList "--sim" -PassThru
+          Start-Sleep -Seconds 15
+          $log = "$env:USERPROFILE\plotter-data\logs\plotter.log"
+          Get-Content $log -Tail 15 -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (Select-String -Path $log -Pattern 'App window open\.' -Quiet) { "Native window OK" }
+          elseif (Select-String -Path $log -Pattern 'Edge app mode' -Quiet) { "::warning::Native window failed; the Edge app-mode fallback opened" }
+          else { Write-Error "No app window opened"; exit 1 }
+
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |

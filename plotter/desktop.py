@@ -16,7 +16,9 @@ import argparse
 import logging
 import logging.handlers
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -87,6 +89,8 @@ def main(argv: list[str] | None = None) -> None:
         shown = False
         if not args.browser:
             shown = _run_window(url, ctrl, window_ref)
+            if not shown:
+                shown = _run_edge_app(url)
         if not shown:
             webbrowser.open(url)
             log.info("Running in the browser. Close this window / press Ctrl+C to quit.")
@@ -94,6 +98,12 @@ def main(argv: list[str] | None = None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        job = ctrl.job
+        if job is not None and job.active:
+            try:
+                ctrl.safe_stop()
+            except Exception as exc:
+                log.warning("Stop on close: %s", exc)
         if ctrl.connected:
             ctrl.disconnect()  # closing the port leaves the motors energised ($1=255)
         server.close()
@@ -134,12 +144,53 @@ def _run_window(url: str, ctrl, window_ref: dict) -> bool:
         return True
 
     window.events.closing += on_closing
+
+    def started():
+        log.info("App window open.")
+
     try:
-        webview.start()
+        webview.start(started)
     except Exception as exc:
         log.warning("App window failed (%s): using the browser.", exc)
         window_ref.pop("window", None)
         return False
+    return True
+
+
+def _find_edge() -> str | None:
+    found = shutil.which("msedge")
+    if found:
+        return found
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"),
+                 os.environ.get("LOCALAPPDATA")):
+        if base:
+            exe = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+            if os.path.isfile(exe):
+                return exe
+    return None
+
+
+def _run_edge_app(url: str) -> bool:
+    """Second choice: Microsoft Edge in app mode (own window, no address bar or tabs).
+
+    A separate Edge profile keeps it its own process, so we can wait until the window closes.
+    """
+    if sys.platform != "win32":
+        return False
+    edge = _find_edge()
+    if edge is None:
+        log.warning("Microsoft Edge not found: using the browser.")
+        return False
+    profile = config.data_dir() / "app-window"
+    try:
+        proc = subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={profile}",
+                                 "--no-first-run", "--no-default-browser-check",
+                                 "--window-size=1200,880"])
+    except OSError as exc:
+        log.warning("Edge app window failed (%s): using the browser.", exc)
+        return False
+    log.info("App window open (Edge app mode).")
+    proc.wait()
     return True
 
 

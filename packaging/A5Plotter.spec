@@ -3,9 +3,21 @@
 # Output: dist/A5Plotter/A5Plotter.exe (a folder build: starts fast, fewer antivirus false alarms)
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 root = Path(SPECPATH).parent
+
+# pywebview (app window) and pythonnet, which it uses to host Edge WebView2 on Windows:
+# bring all their files, DLLs included, so the window opens in the installed app.
+extra_datas, extra_bins, extra_hidden = [], [], []
+for pkg in ("webview", "clr_loader", "pythonnet"):
+    try:
+        d, b, h = collect_all(pkg)
+    except Exception:
+        continue
+    extra_datas += d
+    extra_bins += b
+    extra_hidden += h
 
 a = Analysis(
     [str(root / "packaging" / "launcher.py")],
@@ -14,8 +26,9 @@ a = Analysis(
         (str(root / "plotter" / "web" / "static"), "plotter/web/static"),
         (str(root / "arduino" / "grbl_settings.txt"), "arduino"),
         (str(root / "test_files"), "test_files"),
-    ],
-    hiddenimports=collect_submodules("plotter") + ["serial.tools.list_ports", "waitress"],
+    ] + extra_datas,
+    binaries=extra_bins,
+    hiddenimports=collect_submodules("plotter") + ["serial.tools.list_ports", "waitress", "clr"] + extra_hidden,
     excludes=["tkinter", "pytest", "PyInstaller"],
     noarchive=False,
 )
