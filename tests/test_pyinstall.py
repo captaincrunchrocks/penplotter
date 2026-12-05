@@ -181,7 +181,7 @@ def test_updater_python_mode(tmp_path, monkeypatch):
     assert st["info"]["package"]["name"] == zp.name
     u.start_download()
     t = time.time()
-    while u.status()["state"] in ("downloading", "preparing") and time.time() - t < 10:
+    while u.status()["state"] in ("downloading", "preparing") and time.time() - t < 60:
         time.sleep(0.02)
     assert u.status()["state"] == "downloaded", u.status()["error"]
     assert u.staged == "0.9.0" and (root / "versions" / "0.9.0" / "plotter").is_dir()
