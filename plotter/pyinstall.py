@@ -194,14 +194,15 @@ def start_app(root: Path, args: list[str] | None = None) -> None:
 
 
 # ------------------------------------------------------------------ shortcuts
-def make_lnk(target: str, arguments: str, workdir: str, icon: str, description: str) -> bytes:
+def make_lnk(target: str, arguments: str, workdir: str, icon: str, description: str,
+             idlist: bytes | None = None) -> bytes:
     """A Windows shortcut (.lnk, MS-SHLLINK) built without COM or PowerShell.
 
     Uses LinkInfo, string data and an environment-variable target block (no ID list).
     """
     # LinkInfo, Name, WorkingDir, Arguments, IconLocation, Unicode, ExpString (target as an
     # environment-variable string, which Windows resolves even without an ID list)
-    flags = 0x02 | 0x04 | 0x10 | 0x20 | 0x40 | 0x80 | 0x200
+    flags = 0x02 | 0x04 | 0x10 | 0x20 | 0x40 | 0x80 | 0x200 | (0x01 if idlist else 0)
     header = struct.pack(
         "<I16sIIQQQIiIHHII", 0x4C,
         bytes.fromhex("0114020000000000c000000000000046"),  # CLSID 00021401-0000-0000-C000-000000000046
@@ -227,7 +228,29 @@ def make_lnk(target: str, arguments: str, workdir: str, icon: str, description: 
     env_block = (struct.pack("<II", 0x314, 0xA0000001)
                  + exp.encode("ascii", "replace")[:259].ljust(260, b"\0")
                  + exp.encode("utf-16-le")[:518].ljust(520, b"\0"))
-    return header + link_info + strings + env_block + b"\0\0\0\0"
+    id_part = struct.pack("<H", len(idlist)) + idlist if idlist else b""
+    return header + id_part + link_info + strings + env_block + b"\0\0\0\0"
+
+
+def shell_idlist(path: str) -> bytes | None:
+    """The shell item ID list of an existing file, made by Windows itself (shell32, no COM)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    shell32 = ctypes.windll.shell32
+    shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+    shell32.ILCreateFromPathW.argtypes = [ctypes.c_wchar_p]
+    shell32.ILGetSize.restype = ctypes.c_uint
+    shell32.ILGetSize.argtypes = [ctypes.c_void_p]
+    shell32.ILFree.argtypes = [ctypes.c_void_p]
+    pidl = shell32.ILCreateFromPathW(path)
+    if not pidl:
+        return None
+    try:
+        return ctypes.string_at(pidl, shell32.ILGetSize(pidl))  # includes the 2-byte terminator
+    finally:
+        shell32.ILFree(pidl)
 
 
 def _env_path(path: str) -> str:
@@ -257,6 +280,7 @@ def shortcut_dirs() -> list[Path]:
 def create_shortcuts(root: Path) -> list[Path]:
     """'A5 Plotter' on the desktop and in the Start menu, 'A5 Plotter (simulator)' in the Start menu."""
     target = str(venv_python(root, windowed=True))
+    idlist = shell_idlist(target)
     launcher = f'"{root / "A5Plotter.pyw"}"'
     icon = str(root / "icon.ico")
     made = []
@@ -267,7 +291,7 @@ def create_shortcuts(root: Path) -> list[Path]:
             items.append((f"{APP_NAME} (simulator)", launcher + " --sim"))
         for name, args in items:
             p = d / f"{name}.lnk"
-            p.write_bytes(make_lnk(target, args, str(root), icon, name))
+            p.write_bytes(make_lnk(target, args, str(root), icon, name, idlist))
             made.append(p)
     return made
 

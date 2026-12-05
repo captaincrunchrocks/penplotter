@@ -185,3 +185,10 @@ def test_updater_python_mode(tmp_path, monkeypatch):
         time.sleep(0.02)
     assert u.status()["state"] == "downloaded", u.status()["error"]
     assert u.staged == "0.9.0" and (root / "versions" / "0.9.0" / "plotter").is_dir()
+
+
+def test_lnk_with_idlist():
+    idl = bytes([0x14, 0, 0x1F, 0x50]) + bytes(16) + b"\0\0"  # one item + terminator
+    data = pyinstall.make_lnk("C:\\x.exe", "", "C:\\", "", "x", idl)
+    assert struct.unpack_from("<I", data, 20)[0] & 0x01
+    assert struct.unpack_from("<H", data, 76)[0] == len(idl) and data[78:78 + len(idl)] == idl
