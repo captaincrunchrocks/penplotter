@@ -234,6 +234,7 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | Y (4 Dec) |
 | M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
 | Driver sense resistor (R100 / R110) | R100 |
+| Driver that shorted the Uno's 5 V (5 Dec): socket / meter result / verdict | |
 | Supply at the shield (V) | |
 | Pi USB-C adapter label (V / A) | |
 | Vref X / Y / Z / A (V) | / / / |
