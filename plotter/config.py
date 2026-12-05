@@ -1,0 +1,130 @@
+"""App settings: one JSON file with defaults and validation.
+
+Location: ~/.config/plotter/settings.json (on Windows: C:\\Users\\<you>\\.config\\plotter\\settings.json).
+Data (uploads, prepared G-code): ~/plotter-data/
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GRBL_SETTINGS_FILE = REPO_ROOT / "arduino" / "grbl_settings.txt"
+
+# Machine envelope (brief 1, 4.1): $130/$131/$132
+MACHINE_W = 249.0
+MACHINE_H = 198.0
+MACHINE_Z = 32.0
+
+
+@dataclass
+class Settings:
+    serial_port: str = ""
+    baud: int = 115200
+    auto_reconnect: bool = True
+
+    # Pen (work coordinates, Z0 = pen tip touching the paper)
+    pen_up_z: float = 5.0  # 2..15 mm
+    pen_down_z: float = -0.5  # -1.5..-0.1 mm
+    pen_down_feed: float = 500.0  # mm/min, Z plunge
+    # TODO(owner): raise draw/travel speeds after testing, in 500 mm/min steps (brief 10).
+    draw_feed: float = 1000.0  # mm/min
+    # Pen-up moves are G0, which GRBL runs at $110/$111: keep this equal to them (time estimate only)
+    travel_feed: float = 3000.0  # mm/min
+    jog_feed: float = 1500.0  # mm/min
+    jog_feed_z: float = 500.0  # mm/min
+
+    # SVG pipeline
+    margin: float = 10.0  # mm
+    tolerance: float = 0.05  # mm chord tolerance when flattening curves
+    min_segment: float = 0.1  # mm, shorter segments are merged (Uno planner starves on tiny ones)
+    join_distance: float = 0.1  # mm, strokes closer than this are joined without lifting
+    park: str = "origin"  # where the pen goes after a job: origin | back_left | none
+
+    # Motion model for time estimates; take from arduino/grbl_settings.txt ($120-$122)
+    accel_xy: float = 500.0  # mm/s^2 TODO(owner): confirm after tuning
+    accel_z: float = 300.0  # mm/s^2 TODO(owner): confirm after tuning
+
+    upload_limit_mb: int = 20
+
+    def validate(self) -> list[str]:
+        """Clamp values to safe ranges. Returns a list of what was changed."""
+        notes: list[str] = []
+
+        def clamp(name: str, lo: float, hi: float) -> None:
+            v = getattr(self, name)
+            nv = min(max(float(v), lo), hi)
+            if nv != v:
+                notes.append(f"{name} {v} -> {nv} (allowed {lo}..{hi})")
+                setattr(self, name, nv)
+
+        clamp("pen_up_z", 2.0, 15.0)
+        clamp("pen_down_z", -1.5, -0.1)
+        clamp("pen_down_feed", 50.0, 1000.0)
+        clamp("draw_feed", 50.0, 6000.0)
+        clamp("travel_feed", 100.0, 6000.0)
+        clamp("jog_feed", 50.0, 6000.0)
+        clamp("jog_feed_z", 50.0, 1000.0)
+        clamp("margin", 0.0, 50.0)
+        clamp("tolerance", 0.01, 1.0)
+        clamp("min_segment", 0.0, 1.0)
+        clamp("join_distance", 0.0, 1.0)
+        clamp("accel_xy", 10.0, 1000.0)
+        clamp("accel_z", 10.0, 500.0)
+        if self.park not in ("origin", "back_left", "none"):
+            notes.append(f"park {self.park!r} -> 'origin'")
+            self.park = "origin"
+        return notes
+
+    def update(self, data: dict) -> list[str]:
+        names = {f.name: f.type for f in fields(self)}
+        for key, value in data.items():
+            if key not in names:
+                continue
+            current = getattr(self, key)
+            if isinstance(current, bool):
+                value = value in (True, "true", "1", 1, "on")
+            elif isinstance(current, int):
+                value = int(float(value))
+            elif isinstance(current, float):
+                value = float(value)
+            else:
+                value = str(value)
+            setattr(self, key, value)
+        return self.validate()
+
+
+def config_path() -> Path:
+    return Path.home() / ".config" / "plotter" / "settings.json"
+
+
+def data_dir() -> Path:
+    d = Path.home() / "plotter-data"
+    (d / "uploads").mkdir(parents=True, exist_ok=True)
+    (d / "prepared").mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def load(path: Path | None = None) -> Settings:
+    path = path or config_path()
+    s = Settings()
+    if path.exists():
+        try:
+            s.update(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            log.warning("Could not read %s (%s): using defaults", path, exc)
+    s.validate()
+    return s
+
+
+def save(s: Settings, path: Path | None = None) -> None:
+    path = path or config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(s), indent=2), encoding="utf-8")
+    tmp.replace(path)

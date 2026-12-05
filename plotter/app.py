@@ -1,0 +1,77 @@
+"""Start the plotter web app.
+
+    python -m plotter.app --sim             # simulated GRBL, no hardware needed
+    python -m plotter.app --port COM5       # real Uno on the laptop (Windows)
+    python -m plotter.app --port /dev/ttyACM0 --host 0.0.0.0   # on the Pi
+
+Then open http://localhost:8080 (on the Pi: http://plotter.local:8080).
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import webbrowser
+
+from . import __version__, config
+from .grbl.controller import Controller
+from .grbl.simulator import GrblSimulator
+from .grbl.transport import SerialTransport
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="plotter", description="A5 pen plotter control software")
+    ap.add_argument("--sim", action="store_true", help="use the simulated GRBL instead of a real Uno")
+    ap.add_argument("--sim-speed", type=float, default=1.0, help="simulator speed factor (1 = real time)")
+    ap.add_argument("--port", help="serial port, e.g. COM5 or /dev/ttyACM0 (also settable in the UI)")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="address to listen on: 127.0.0.1 = this computer only, 0.0.0.0 = whole LAN")
+    ap.add_argument("--http-port", type=int, default=8080)
+    ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    ap.add_argument("--debug", action="store_true", help="log every G-code line sent/received")
+    args = ap.parse_args(argv)
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.debug else logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    log = logging.getLogger("plotter")
+    settings = config.load()
+    sim = GrblSimulator(speed=args.sim_speed) if args.sim else None
+
+    def factory(port: str):
+        if port == "SIM":
+            if sim is None:
+                raise OSError("Simulator not enabled: start with --sim")
+            return sim
+        return SerialTransport(port, settings.baud)
+
+    ctrl = Controller(factory, pen_up_z=lambda: settings.pen_up_z)
+    ctrl.auto_reconnect = settings.auto_reconnect
+
+    from .web.routes import create_app
+
+    app = create_app(ctrl, settings, simulated=bool(sim))
+    port = "SIM" if args.sim else (args.port or "")
+    if args.port and not args.sim:
+        settings.serial_port = args.port
+    if port:
+        try:
+            ctrl.connect(port)
+        except Exception as exc:  # the UI shows the state; connecting can be retried there
+            log.warning("Could not connect to %s: %s", port, exc)
+
+    url = f"http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.http_port}"
+    log.info("Plotter software %s on %s%s", __version__, url, " (SIMULATOR)" if sim else "")
+    if not args.no_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    from waitress import serve
+
+    serve(app, host=args.host, port=args.http_port, threads=12, channel_timeout=3600)
+
+
+if __name__ == "__main__":
+    main()

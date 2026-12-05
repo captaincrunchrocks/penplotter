@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A5 Plotter</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">A5&nbsp;PLOTTER <span id="simTag" class="tag hidden">SIM</span></div>
+  <div class="pills">
+    <span id="connPill" class="pill">Disconnected</span>
+    <span id="statePill" class="pill">—</span>
+  </div>
+  <div id="jobMini" class="jobmini hidden"><div class="bar"><div id="jobMiniFill"></div></div><span id="jobMiniText"></span></div>
+  <button id="stopBtn" class="stop" title="Safe stop: hold, reset, pen up">STOP</button>
+</header>
+
+<section id="connectBar" class="bar-row">
+  <select id="portSelect"></select>
+  <button id="refreshPorts" class="ghost" title="Refresh ports">↻</button>
+  <button id="connectBtn">Connect</button>
+  <button id="disconnectBtn" class="ghost hidden">Disconnect</button>
+  <span class="hint">Close Arduino Serial Monitor / UGS first: only one program can use the port.</span>
+</section>
+
+<section id="alarmBar" class="alarm hidden">
+  <div><b id="alarmTitle">ALARM</b> <span id="alarmText"></span></div>
+  <div class="row">
+    <button id="alarmHome">Home</button>
+    <button id="alarmUnlock" class="ghost">Unlock ($X)</button>
+  </div>
+</section>
+
+<nav class="tabs">
+  <button data-tab="move" class="active">Move</button>
+  <button data-tab="plot">Plot</button>
+  <button data-tab="console">Console</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<main>
+<!-- ============================== MOVE ============================== -->
+<section id="tab-move" class="tab active">
+  <div class="card readout">
+    <div class="axes">
+      <div><label>X</label><span id="wx">—</span></div>
+      <div><label>Y</label><span id="wy">—</span></div>
+      <div><label>Z</label><span id="wz">—</span></div>
+    </div>
+    <div class="sub">work (G54), mm · machine <span id="mpos">—</span></div>
+    <div class="sub">switches: <span class="sw" id="swX">X</span><span class="sw" id="swY">Y</span><span class="sw" id="swZ">Z</span>
+      · homed: <span id="homedTxt">—</span></div>
+  </div>
+
+  <div class="card">
+    <div class="steps" id="steps">
+      <button data-step="0.1">0.1</button><button data-step="1">1</button>
+      <button data-step="10" class="active">10</button><button data-step="50">50</button>
+      <span class="unit">mm</span>
+    </div>
+    <div class="jog">
+      <div class="pad">
+        <span></span><button data-jog="y+" title="Y+ away from you (↑)">▲<small>back</small></button><span></span>
+        <button data-jog="x-" title="X- left (←)">◀</button>
+        <button id="jogCancel" class="ghost" title="Cancel jog (Esc)">■</button>
+        <button data-jog="x+" title="X+ right (→)">▶</button>
+        <span></span><button data-jog="y-" title="Y- towards you (↓)">▼<small>front</small></button><span></span>
+      </div>
+      <div class="zcol">
+        <button data-jog="z+" title="Z+ lift (PgUp)">Z▲</button>
+        <button data-jog="z-" title="Z- lower (PgDn)">Z▼</button>
+      </div>
+    </div>
+    <p class="hint">Laptop: arrow keys move X/Y, PgUp/PgDn move Z, Esc cancels. Jogs are relative and only work when GRBL is Idle.</p>
+  </div>
+
+  <div class="card grid-buttons">
+    <button id="penUp">Pen up</button>
+    <button id="penDown">Pen down</button>
+    <button id="homeBtn">Home</button>
+    <button id="unlockBtn" class="ghost">Unlock</button>
+    <button id="goOrigin">Go to origin</button>
+    <button id="setOrigin" class="warn">Set page origin here</button>
+    <button id="setPenHeight" class="warn">Set pen-down height</button>
+  </div>
+</section>
+
+<!-- ============================== PLOT ============================== -->
+<section id="tab-plot" class="tab">
+  <div class="card">
+    <div class="row">
+      <input type="file" id="fileInput" accept=".svg,.gcode,.nc,.ngc,.gc,.txt">
+      <button id="uploadBtn">Upload</button>
+    </div>
+    <ul id="fileList" class="files"></ul>
+    <div class="hint" id="diskUsage"></div>
+  </div>
+
+  <div class="card">
+    <div class="form">
+      <label>Page
+        <select id="optPage">
+          <option value="a5_landscape">A5 landscape 210 × 148</option>
+          <option value="a5_rotated">A5 artwork rotated (portrait art on landscape sheet)</option>
+          <option value="a6_landscape">A6 landscape 148 × 105</option>
+          <option value="full">Full area 249 × 198</option>
+          <option value="custom">Custom…</option>
+        </select></label>
+      <label class="custom hidden">Width mm <input id="optW" type="number" step="1" value="200"></label>
+      <label class="custom hidden">Height mm <input id="optH" type="number" step="1" value="140"></label>
+      <label>Size
+        <select id="optFit"><option value="true">Fit to page</option><option value="false">Actual size</option></select></label>
+      <label>Margin mm <input id="optMargin" type="number" step="1"></label>
+      <label>Rotate
+        <select id="optRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
+      <label class="check"><input id="optMirror" type="checkbox"> Mirror</label>
+      <label>Draw speed mm/min <input id="optDraw" type="number" step="100"></label>
+    </div>
+    <button id="prepareBtn" class="primary" disabled>Prepare</button>
+    <span id="selectedFile" class="hint"></span>
+  </div>
+
+  <div class="card hidden" id="prepCard">
+    <canvas id="preview"></canvas>
+    <div class="legend"><span class="lg draw"></span>pen down <span class="lg travel"></span>pen-up travel · front of the machine is at the bottom</div>
+    <div id="stats" class="stats"></div>
+    <ul id="warnings" class="warnings"></ul>
+    <div id="envelope" class="envelope"></div>
+    <div class="row wrap">
+      <button id="frameBtn" class="ghost">Frame page (pen up)</button>
+      <button id="startBtn" class="primary">Start</button>
+      <button id="pauseBtn" class="ghost">Pause</button>
+      <button id="resumeBtn" class="ghost">Resume</button>
+      <a id="gcodeLink" class="ghost btnlink" href="#">Download G-code</a>
+    </div>
+    <div id="jobBox" class="jobbox hidden">
+      <div class="bar big"><div id="jobFill"></div></div>
+      <div id="jobText"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== CONSOLE ============================== -->
+<section id="tab-console" class="tab">
+  <div class="card">
+    <div id="log" class="log"></div>
+    <div class="row">
+      <input id="cmdInput" placeholder="G-code or $ command, Enter to send" autocomplete="off">
+      <button id="cmdSend">Send</button>
+    </div>
+    <div class="row wrap quick">
+      <button data-cmd="$$" class="ghost">$$</button>
+      <button data-cmd="$#" class="ghost">$#</button>
+      <button data-cmd="$G" class="ghost">$G</button>
+      <button data-cmd="$I" class="ghost">$I</button>
+      <button data-cmd="?" class="ghost">?</button>
+      <label class="check"><input type="checkbox" id="showStatus"> show status reports</label>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== SETTINGS ============================== -->
+<section id="tab-settings" class="tab">
+  <div class="card">
+    <h3>Plotter</h3>
+    <div class="form" id="cfgForm">
+      <label>Pen up Z (2–15) <input data-cfg="pen_up_z" type="number" step="0.5"></label>
+      <label>Pen down Z (−1.5…−0.1) <input data-cfg="pen_down_z" type="number" step="0.1"></label>
+      <label>Pen-down feed mm/min <input data-cfg="pen_down_feed" type="number" step="50"></label>
+      <label>Draw speed mm/min <input data-cfg="draw_feed" type="number" step="100"></label>
+      <label>Travel speed mm/min (= $110) <input data-cfg="travel_feed" type="number" step="100"></label>
+      <label>Jog speed XY mm/min <input data-cfg="jog_feed" type="number" step="100"></label>
+      <label>Jog speed Z mm/min <input data-cfg="jog_feed_z" type="number" step="50"></label>
+      <label>Margin mm <input data-cfg="margin" type="number" step="1"></label>
+      <label>Curve tolerance mm <input data-cfg="tolerance" type="number" step="0.01"></label>
+      <label>Min segment mm <input data-cfg="min_segment" type="number" step="0.05"></label>
+      <label>After job
+        <select data-cfg="park"><option value="origin">go to origin</option><option value="back_left">park back-left</option><option value="none">stay</option></select></label>
+      <label class="check"><input data-cfg="auto_reconnect" type="checkbox"> Auto-reconnect USB</label>
+    </div>
+    <button id="cfgSave" class="primary">Save</button> <span id="cfgNote" class="hint"></span>
+  </div>
+
+  <div class="card">
+    <h3>GRBL settings (stored in the Uno's EEPROM)</h3>
+    <div class="row wrap">
+      <button id="readSettings" class="ghost">Read $$</button>
+      <button id="applyDefaults" class="warn">Apply plotter defaults…</button>
+      <a class="ghost btnlink" href="/api/grbl/backup">Backup to file</a>
+    </div>
+    <table class="settings"><thead><tr><th>$</th><th>Value</th><th>Meaning</th><th></th></tr></thead><tbody id="grblRows"></tbody></table>
+  </div>
+</section>
+</main>
+
+<dialog id="confirmDlg">
+  <form method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <div id="dlgBody"></div>
+    <div class="row end">
+      <button value="cancel" class="ghost">Cancel</button>
+      <button value="ok" id="dlgOk" class="warn">Confirm</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

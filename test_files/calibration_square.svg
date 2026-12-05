@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120mm" height="120mm" viewBox="0 0 120 120">
+  <!-- 100 x 100 mm square: plot at ACTUAL SIZE, measure, then new steps/mm = old x 100 / measured -->
+  <rect x="10" y="10" width="100" height="100" fill="none" stroke="black" stroke-width="0.3"/>
+  <!-- 10 mm tick on the top-left corner shows orientation: it must end up at the BACK-left -->
+  <line x1="10" y1="10" x2="20" y2="20" stroke="black" stroke-width="0.3"/>
+</svg>

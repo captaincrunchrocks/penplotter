@@ -1,0 +1,404 @@
+"""Flask routes: JSON API + Server-Sent Events + the static single-page UI."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from pathlib import Path
+
+from flask import Flask, Response, jsonify, request, send_from_directory
+
+from .. import __version__, config
+from ..grbl.controller import RT_HOLD, RT_RESET, RT_RESUME, RT_STATUS, Controller, GrblError
+from ..grbl.messages import SETTING_NAMES
+from ..grbl.status import parse_settings_file
+from ..grbl.transport import list_serial_ports
+from ..jobs import (
+    ALLOWED_EXT,
+    PlotOptions,
+    check_envelope,
+    frame_gcode,
+    load_prepared,
+    prepare_gcode,
+    prepare_svg,
+    safe_filename,
+)
+
+log = logging.getLogger(__name__)
+STATIC = Path(__file__).parent / "static"
+
+# Settings that "Apply plotter defaults" never overwrites: they are set during bring-up
+# and differ per machine (direction mask) or per stage (homing / soft limits).
+KEEP_MACHINE_VALUE = {3, 20, 22}
+
+
+def create_app(ctrl: Controller, settings: config.Settings, simulated: bool) -> Flask:
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = settings.upload_limit_mb * 1024 * 1024
+    data = config.data_dir()
+    uploads, prepared_dir = data / "uploads", data / "prepared"
+    state = {"prepared": None}  # last prepared job id
+
+    def ok(**kw):
+        return jsonify({"ok": True, **kw})
+
+    def fail(msg: str, code: int = 400):
+        return jsonify({"ok": False, "error": msg}), code
+
+    @app.errorhandler(GrblError)
+    def _grbl_error(exc):
+        return fail(str(exc), 409)
+
+    @app.errorhandler(ValueError)
+    def _value_error(exc):
+        return fail(str(exc), 400)
+
+    @app.errorhandler(413)
+    def _too_big(_exc):
+        return fail(f"File larger than {settings.upload_limit_mb} MB", 413)
+
+    def body() -> dict:
+        return request.get_json(silent=True) or {}
+
+    # ------------------------------------------------------------------ static
+    @app.get("/")
+    def index():
+        return send_from_directory(STATIC, "index.html")
+
+    @app.get("/static/<path:name>")
+    def static_files(name):
+        return send_from_directory(STATIC, name)
+
+    # ------------------------------------------------------------------ state
+    @app.get("/api/state")
+    def api_state():
+        snap = ctrl.snapshot()
+        snap.update(simulated=simulated, version=__version__, prepared=state["prepared"])
+        return jsonify(snap)
+
+    @app.get("/api/events")
+    def api_events():
+        """Server-Sent Events: state ~5x per second plus new log lines."""
+        try:
+            last = int(request.args.get("log", "0"))
+        except ValueError:
+            last = 0
+
+        def stream(last_seq: int):
+            while True:
+                snap = ctrl.snapshot()
+                snap.update(simulated=simulated, version=__version__, prepared=state["prepared"])
+                new = ctrl.log_since(last_seq)
+                if new:
+                    last_seq = new[-1]["seq"]
+                yield f"data: {json.dumps({'state': snap, 'log': new})}\n\n"
+                time.sleep(0.2)
+
+        return Response(stream(last), mimetype="text/event-stream",
+                        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # ------------------------------------------------------------------ connection
+    @app.get("/api/ports")
+    def api_ports():
+        ports = [{"device": "SIM", "description": "Simulated GRBL"}] if simulated else []
+        return jsonify(ports + list_serial_ports())
+
+    @app.post("/api/connect")
+    def api_connect():
+        port = body().get("port") or settings.serial_port
+        if not port:
+            return fail("Choose a serial port")
+        ctrl.auto_reconnect = settings.auto_reconnect
+        ctrl.connect(port)
+        if port != "SIM":
+            settings.serial_port = port
+            config.save(settings)
+        return ok(state=ctrl.snapshot())
+
+    @app.post("/api/disconnect")
+    def api_disconnect():
+        ctrl.disconnect()
+        return ok()
+
+    # ------------------------------------------------------------------ motion
+    @app.post("/api/jog")
+    def api_jog():
+        b = body()
+        dx, dy, dz = (float(b.get(k, 0) or 0) for k in ("x", "y", "z"))
+        if abs(dx) > 250 or abs(dy) > 200 or abs(dz) > 32:
+            return fail("Jog step too large")
+        feed = float(b.get("feed") or (settings.jog_feed_z if dz and not (dx or dy) else settings.jog_feed))
+        reply = ctrl.jog(dx, dy, dz, feed)
+        return ok() if reply.ok else fail(reply.text)
+
+    @app.post("/api/jog/cancel")
+    def api_jog_cancel():
+        ctrl.jog_cancel()
+        return ok()
+
+    @app.post("/api/home")
+    def api_home():
+        if not ctrl.homing_enabled:
+            return fail("Homing is off ($22=0). Turn it on in Settings once directions and switches are verified.")
+        reply = ctrl.home()
+        return ok() if reply.ok else fail(reply.text)
+
+    @app.post("/api/unlock")
+    def api_unlock():
+        reply = ctrl.unlock()
+        return ok(warning="Unlocked without homing: positions may be wrong.") if reply.ok else fail(reply.text)
+
+    @app.post("/api/pen/<where>")
+    def api_pen(where):
+        if where == "up":
+            line = f"G90G21G0Z{settings.pen_up_z:.3f}"
+        elif where == "down":
+            line = f"G90G21G1Z{settings.pen_down_z:.3f}F{settings.pen_down_feed:.0f}"
+        else:
+            return fail("up or down")
+        reply = ctrl.command(line)
+        return ok() if reply.ok else fail(reply.text)
+
+    @app.post("/api/origin/set")
+    def api_origin_set():
+        reply = ctrl.command("G10L20P1X0Y0")
+        return ok(note="Page origin stored (G54, kept in EEPROM).") if reply.ok else fail(reply.text)
+
+    @app.post("/api/penheight/set")
+    def api_penheight_set():
+        reply = ctrl.command("G10L20P1Z0")
+        return ok(note="Pen-down height stored: Z0 = pen touching the paper.") if reply.ok else fail(reply.text)
+
+    @app.post("/api/origin/go")
+    def api_origin_go():
+        r1 = ctrl.command(f"G90G21G0Z{settings.pen_up_z:.3f}")
+        if not r1.ok:
+            return fail(r1.text)
+        r2 = ctrl.command("G0X0Y0")
+        return ok() if r2.ok else fail(r2.text)
+
+    @app.post("/api/stop")
+    def api_stop():
+        return ok(summary=ctrl.safe_stop())
+
+    @app.post("/api/realtime/<what>")
+    def api_realtime(what):
+        table = {"hold": RT_HOLD, "resume": RT_RESUME, "status": RT_STATUS, "reset": RT_RESET}
+        if what not in table:
+            return fail("Unknown realtime command")
+        ctrl.realtime(table[what])
+        return ok()
+
+    # ------------------------------------------------------------------ console
+    @app.post("/api/command")
+    def api_command():
+        line = str(body().get("line", "")).strip()
+        if not line:
+            return fail("Empty command")
+        upper = line.upper().replace(" ", "")
+        if upper in ("?", "!", "~"):
+            ctrl.realtime(upper.encode())
+            return ok(lines=[])
+        confirmed = bool(body().get("confirm"))
+        if upper.startswith("$SLP") or (upper.startswith("$1=") and upper != "$1=255"):
+            if not confirmed:
+                return fail("This lets the motors switch off: the pen slide WILL drop. Confirm first.", 428)
+        elif upper.startswith("$RST"):
+            if not confirmed:
+                return fail("$RST erases GRBL settings or offsets. Confirm first.", 428)
+        elif upper.startswith("$") and "=" in upper and not upper.startswith("$J="):
+            if not confirmed:
+                return fail("This writes a GRBL setting to EEPROM. Confirm first.", 428)
+        reply = ctrl.command(line, timeout=30)
+        return jsonify({"ok": reply.ok, "lines": reply.lines, "error": reply.text if not reply.ok else ""})
+
+    # ------------------------------------------------------------------ GRBL settings
+    @app.get("/api/grbl/settings")
+    def api_grbl_settings():
+        current = ctrl.read_settings() if ctrl.connected and not (ctrl.job and ctrl.job.active) else ctrl.grbl_settings
+        rows = [{"key": k, "value": v, "name": SETTING_NAMES.get(k, "")} for k, v in sorted(current.items())]
+        return jsonify(rows)
+
+    def _defaults_diff() -> list[dict]:
+        wanted = parse_settings_file(config.GRBL_SETTINGS_FILE.read_text(encoding="utf-8"))
+        current = ctrl.read_settings()
+        diff = []
+        for key, text in wanted:
+            value = float(text)
+            cur = current.get(key)
+            if key in KEEP_MACHINE_VALUE:
+                continue
+            if cur is None or abs(cur - value) > 1e-6:
+                diff.append({"key": key, "from": cur, "to": text, "name": SETTING_NAMES.get(key, "")})
+        return diff
+
+    @app.get("/api/grbl/defaults")
+    def api_grbl_defaults_preview():
+        return ok(changes=_defaults_diff(), kept=sorted(KEEP_MACHINE_VALUE))
+
+    @app.post("/api/grbl/defaults")
+    def api_grbl_defaults_apply():
+        if not body().get("confirm"):
+            return fail("Confirmation required", 428)
+        if ctrl.state not in ("Idle", "Alarm"):
+            return fail(f"GRBL must be Idle or Alarm to write settings (it is {ctrl.state}).")
+        results = []
+        for change in _defaults_diff():
+            reply = ctrl.command(f"${change['key']}={change['to']}")
+            results.append({"key": change["key"], "ok": reply.ok, "error": reply.text})
+        ctrl.read_settings()
+        return ok(results=results)
+
+    @app.post("/api/grbl/setting")
+    def api_grbl_setting():
+        b = body()
+        if not b.get("confirm"):
+            return fail("Confirmation required", 428)
+        key = int(b["key"])
+        value = float(b["value"])
+        if key == 1 and value != 255:
+            return fail("$1 must stay 255: otherwise the motors switch off and the pen slide drops.")
+        if key not in SETTING_NAMES:
+            return fail(f"${key} is not a GRBL 1.1 setting")
+        reply = ctrl.command(f"${key}={value:g}")
+        ctrl.read_settings()
+        return ok() if reply.ok else fail(reply.text)
+
+    @app.get("/api/grbl/backup")
+    def api_grbl_backup():
+        current = ctrl.read_settings()
+        text = "\n".join(f"${k}={v:g}" for k, v in sorted(current.items())) + "\n"
+        reply = ctrl.command("$#")
+        text += "".join(f"# {line}\n" for line in reply.lines)
+        name = f"grbl_backup_{time.strftime('%Y%m%d_%H%M%S')}.txt"
+        return Response(text, mimetype="text/plain", headers={"Content-Disposition": f"attachment; filename={name}"})
+
+    # ------------------------------------------------------------------ app settings
+    @app.get("/api/config")
+    def api_config_get():
+        from dataclasses import asdict
+
+        return jsonify(asdict(settings))
+
+    @app.post("/api/config")
+    def api_config_set():
+        from dataclasses import asdict
+
+        notes = settings.update(body())
+        config.save(settings)
+        return ok(config=asdict(settings), notes=notes)
+
+    # ------------------------------------------------------------------ files
+    @app.get("/api/files")
+    def api_files():
+        files = []
+        for p in sorted(uploads.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if p.is_file():
+                files.append({"name": p.name, "size": p.stat().st_size, "mtime": p.stat().st_mtime})
+        usage = sum(f["size"] for f in files) + sum(p.stat().st_size for p in prepared_dir.iterdir() if p.is_file())
+        return jsonify({"files": files, "usage_mb": round(usage / 1e6, 1)})
+
+    @app.post("/api/upload")
+    def api_upload():
+        f = request.files.get("file")
+        if f is None or not f.filename:
+            return fail("No file")
+        name = safe_filename(f.filename)
+        if Path(name).suffix.lower() not in ALLOWED_EXT:
+            return fail("Only .svg and G-code files (.gcode .nc .ngc .gc .txt)")
+        f.save(uploads / name)
+        return ok(name=name)
+
+    @app.delete("/api/files/<name>")
+    def api_delete(name):
+        p = uploads / safe_filename(name)
+        if p.exists():
+            p.unlink()
+        return ok()
+
+    @app.get("/api/files/<name>")
+    def api_download(name):
+        return send_from_directory(uploads, safe_filename(name), as_attachment=True)
+
+    # ------------------------------------------------------------------ prepare and run
+    @app.post("/api/prepare")
+    def api_prepare():
+        b = body()
+        src = uploads / safe_filename(str(b.get("file", "")))
+        if not src.exists():
+            return fail("File not found")
+        if src.suffix.lower() == ".svg":
+            prep = prepare_svg(src, PlotOptions.from_dict(b), settings, ctrl.grbl_settings, prepared_dir)
+        else:
+            prep = prepare_gcode(src, settings, prepared_dir)
+        state["prepared"] = prep.id
+        env = _envelope(prep)
+        return ok(job={**prep.summary(), "preview": prep.preview}, envelope=env)
+
+    def _travel():
+        g = ctrl.grbl_settings
+        if all(k in g for k in (130, 131, 132)):
+            return (g[130], g[131], g[132])
+        return None
+
+    def _envelope(prep) -> dict:
+        if not ctrl.connected:
+            return {"checked": False, "problems": [],
+                    "note": "Not connected: envelope checked again at Start."}
+        if ctrl.homing_enabled and not ctrl.homed:
+            return {"checked": False, "problems": [],
+                    "note": "Home first: the envelope can only be checked after homing."}
+        problems = check_envelope(prep, ctrl.wco, _travel())
+        if not ctrl.homing_enabled:
+            # Bring-up: without homing, machine coordinates are wherever the gantry was at power-on,
+            # so the travel check can't be trusted. Advise, don't block; Frame the page first.
+            note = ("Homing is off ($22=0), so the machine travel can't be checked. "
+                    "Use 'Frame page' to see the outline before starting.")
+            return {"checked": False, "problems": [], "advisory": problems, "note": note}
+        return {"checked": True, "problems": problems, "note": ""}
+
+    @app.get("/api/prepared/<job_id>")
+    def api_prepared(job_id):
+        prep = load_prepared(job_id, prepared_dir)
+        return ok(job={**prep.summary(), "preview": prep.preview}, envelope=_envelope(prep))
+
+    @app.get("/api/prepared/<job_id>/gcode")
+    def api_prepared_gcode(job_id):
+        prep = load_prepared(job_id, prepared_dir)
+        return send_from_directory(prepared_dir, prep.gcode_file, as_attachment=True)
+
+    @app.post("/api/job/start")
+    def api_job_start():
+        b = body()
+        prep = load_prepared(str(b.get("id", "")), prepared_dir)
+        env = _envelope(prep)
+        if env["problems"]:
+            return fail("Job is outside the machine travel: " + "; ".join(env["problems"]))
+        if ctrl.homing_enabled and not ctrl.homed:
+            return fail("Home the machine before plotting.")
+        lines = (prepared_dir / prep.gcode_file).read_text(encoding="ascii").splitlines()
+        job = ctrl.start_job(prep.source, lines, prep.stats.get("seconds"))
+        return ok(job=job.to_dict(), envelope=env)
+
+    @app.post("/api/job/frame")
+    def api_job_frame():
+        prep = load_prepared(str(body().get("id", "")), prepared_dir)
+        w, h = prep.page["width"], prep.page["height"]
+        problems = check_envelope(prep, ctrl.wco, _travel()) if ctrl.homing_enabled and ctrl.homed else []
+        if problems:
+            return fail("Page outline is outside the machine travel: " + "; ".join(problems))
+        job = ctrl.start_job(f"Frame {w:g} x {h:g} mm", frame_gcode(w, h, settings.pen_up_z))
+        return ok(job=job.to_dict())
+
+    @app.post("/api/job/pause")
+    def api_job_pause():
+        ctrl.pause()
+        return ok()
+
+    @app.post("/api/job/resume")
+    def api_job_resume():
+        ctrl.resume()
+        return ok()
+
+    return app

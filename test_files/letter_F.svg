@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="60mm" viewBox="0 0 40 60">
+  <!-- Asymmetric test shape: the bar of the F is at the TOP. On paper it must be at the BACK. -->
+  <path d="M 5 55 L 5 5 L 35 5 M 5 28 L 25 28" fill="none" stroke="black"/>
+</svg>
