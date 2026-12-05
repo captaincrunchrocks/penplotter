@@ -59,7 +59,7 @@ The port you used is remembered in `C:\Users\<you>\.config\plotter\settings.json
 
 | Tab | What it's for |
 |---|---|
-| **Move** | Position (work G54 and machine), switch indicators (`Pn:`), jog 0.1/1/10/50 mm (arrow keys, PgUp/PgDn for Z, Esc cancels), pen up/down, Home, Unlock, Go to origin, **Set page origin here** (`G10 L20 P1 X0 Y0`), **Set pen-down height** (`G10 L20 P1 Z0`). |
+| **Move** | Position (work G54 and machine), pen indicator (UP / DOWN / LIFTING, with a gauge: orange tick = drawing height, white = paper, green = pen-up height; a "?" means the pen-down height is not set yet), switch indicators (`Pn:`), jog 0.1/1/10/50 mm (arrow keys, PgUp/PgDn for Z, Esc cancels), pen up/down, Home, Unlock, Go to origin, **Set page origin here** (`G10 L20 P1 X0 Y0`), **Set pen-down height** (`G10 L20 P1 Z0`). |
 | **Plot** | Upload an SVG or G-code file. Choose page / fit / margin / rotation / mirror / speed. **Prepare** shows a preview (pen down dark, pen-up travel red dashed, front of the machine at the bottom), stroke count, distances, a time estimate, and the machine-travel check. Then **Frame page** (traces the paper outline with the pen up), **Start**, **Pause**, **Resume**. |
 | **Console** | Live log of everything sent and received. Errors and alarms are translated into text. Raw commands go here; `$` writes ask for confirmation. |
 | **Settings** | Pen heights, speeds, margins (saved on the laptop). GRBL settings: **Read $$**, edit one setting, **Apply plotter defaults** (sends only what differs from `arduino/grbl_settings.txt`, after showing you the list), **Backup to file**. |

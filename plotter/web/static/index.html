@@ -55,6 +55,15 @@
       <div><label>Y</label><span id="wy">—</span></div>
       <div><label>Z</label><span id="wz">—</span></div>
     </div>
+    <div class="pen" id="penBox" title="Pen position from work Z. Z 0 = pen tip touching the paper (set with 'Set pen-down height').">
+      <label>PEN</label>
+      <span id="penState" class="penstate">—</span>
+      <div class="pentrack" id="penTrack">
+        <i class="mark down" id="penMarkDown" title="pen-down (drawing) height"></i><i class="mark paper" id="penMarkPaper" title="paper surface, Z 0"></i><i class="mark up" id="penMarkUp" title="pen-up height"></i>
+        <b class="dot" id="penDot"></b>
+      </div>
+      <span id="penNote" class="hint"></span>
+    </div>
     <div class="sub">work (G54), mm · machine <span id="mpos">—</span></div>
     <div class="sub">switches: <span class="sw" id="swX">X</span><span class="sw" id="swY">Y</span><span class="sw" id="swZ">Z</span>
       · homed: <span id="homedTxt">—</span></div>

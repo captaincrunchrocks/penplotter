@@ -75,6 +75,7 @@ function render(st) {
   const w = st.wpos || [null, null, null];
   $("wx").textContent = fmt(w[0], 2); $("wy").textContent = fmt(w[1], 2); $("wz").textContent = fmt(w[2], 2);
   $("mpos").textContent = st.mpos ? st.mpos.map((v) => fmt(v, 2)).join(", ") : "—";
+  renderPen(st, w[2]);
   ["X", "Y", "Z"].forEach((a) => $("sw" + a).classList.toggle("on", (st.pins || "").includes(a)));
   $("homedTxt").textContent = st.homing_enabled ? (st.homed ? "yes" : "NO") : "homing off ($22=0)";
 
@@ -281,6 +282,35 @@ async function sendCmd(line, confirmed) {
 $("cmdSend").onclick = () => { const v = $("cmdInput").value.trim(); if (v) { run(() => sendCmd(v)); $("cmdInput").value = ""; } };
 $("cmdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("cmdSend").click(); });
 document.querySelectorAll("[data-cmd]").forEach((b) => b.onclick = () => run(() => sendCmd(b.dataset.cmd)));
+
+// ------------------------------------------------------------------ pen indicator
+// Work Z: 0 = pen tip touching the paper (Set pen-down height), pen_down_z = drawing, pen_up_z = lifted.
+function penStatus(z, up, down) {
+  const tol = 0.05;
+  if (z === null || z === undefined) return { cls: "", text: "—" };
+  if (z >= up - tol) return { cls: "up", text: "UP" };
+  if (z <= tol) return { cls: "down", text: z <= down + tol ? "DOWN" : "TOUCHING" };
+  return { cls: "mid", text: "LIFTING " + z.toFixed(1) };
+}
+function renderPen(st, z) {
+  const up = Number(S.cfg.pen_up_z ?? 5), down = Number(S.cfg.pen_down_z ?? -0.5);
+  const ps = penStatus(st.connected ? z : null, up, down);
+  const unset = st.connected && (st.wco ? st.wco[2] : 0) === 0;  // Z 0 not yet set on the paper
+  const el = $("penState");
+  el.textContent = ps.text + (unset && ps.text !== "—" ? "?" : "");
+  el.className = "penstate " + (unset ? "" : ps.cls);
+  // track: from a bit below pen-down to a bit above pen-up
+  const lo = Math.min(down, 0) - 0.5, hi = up + 1;
+  const pct = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)) + "%";
+  $("penMarkDown").style.left = pct(down); $("penMarkPaper").style.left = pct(0); $("penMarkUp").style.left = pct(up);
+  const dot = $("penDot");
+  dot.classList.toggle("hidden", z === null || z === undefined || !st.connected);
+  if (z !== null && z !== undefined) dot.style.left = pct(z);
+  let note = "";
+  if (unset) note = "pen-down height not set: Z 0 is not the paper yet";
+  else if (st.connected && (st.state === "Jog" || st.state === "Run")) note = "moving";
+  $("penNote").textContent = note;
+}
 
 // ------------------------------------------------------------------ settings
 async function loadConfig() {
