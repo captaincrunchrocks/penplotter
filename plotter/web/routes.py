@@ -84,6 +84,9 @@ def create_app(
         snap.update(simulated=simulated, version=__version__, prepared=state["prepared"])
         return jsonify(snap)
 
+    # open UI pages (event streams): the desktop app quits when its window has been closed
+    clients = app.extensions.setdefault("plotter_clients", {"active": 0, "seen": False, "last_left": 0.0})
+
     @app.get("/api/events")
     def api_events():
         """Server-Sent Events: state ~5x per second plus new log lines."""
@@ -93,14 +96,20 @@ def create_app(
             last = 0
 
         def stream(last_seq: int):
-            while True:
-                snap = ctrl.snapshot()
-                snap.update(simulated=simulated, version=__version__, prepared=state["prepared"])
-                new = ctrl.log_since(last_seq)
-                if new:
-                    last_seq = new[-1]["seq"]
-                yield f"data: {json.dumps({'state': snap, 'log': new})}\n\n"
-                time.sleep(0.2)
+            clients["active"] += 1
+            clients["seen"] = True
+            try:
+                while True:
+                    snap = ctrl.snapshot()
+                    snap.update(simulated=simulated, version=__version__, prepared=state["prepared"])
+                    new = ctrl.log_since(last_seq)
+                    if new:
+                        last_seq = new[-1]["seq"]
+                    yield f"data: {json.dumps({'state': snap, 'log': new})}\n\n"
+                    time.sleep(0.2)
+            finally:
+                clients["active"] -= 1
+                clients["last_left"] = time.monotonic()
 
         return Response(stream(last), mimetype="text/event-stream",
                         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -458,6 +467,25 @@ def create_app(
         st = updater.status()
         if st["state"] != "downloaded" or updater.file is None:
             return fail("Download the update first.")
+        if updater.mode == "python":
+            from ..pyinstall import InstallError, activate, start_app
+
+            try:
+                activate(updater.root, updater.staged)
+            except (InstallError, OSError) as exc:
+                return fail(str(exc))
+            if ctrl.connected:
+                ctrl.disconnect()  # motors stay energised: closing the port does not reset the Uno
+            if on_quit:
+                import threading
+
+                def restart():
+                    start_app(updater.root)
+                    on_quit()
+
+                threading.Timer(1.0, restart).start()
+            return ok(close_window=True,
+                      note=f"Version {updater.staged} is installed. The app restarts in a few seconds.")
         from ..updater import InstallerBlocked, UpdateError, launch_installer
 
         try:

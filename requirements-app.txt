@@ -1,0 +1,5 @@
+# Libraries the app needs at run time (the Python install uses only this file).
+flask>=3.0
+waitress>=3.0
+pyserial>=3.5
+svgelements>=1.9

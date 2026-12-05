@@ -1,8 +1,9 @@
 """Software updates from GitHub Releases.
 
 How it works
-1. GitHub Actions builds `A5Plotter-<version>-setup.exe` and a matching `.sha256` file
-   whenever a tag like v0.4.1 is pushed, and attaches both to a GitHub Release.
+1. GitHub Actions builds `A5Plotter-<version>-setup.exe` (the .exe install) and
+   `A5Plotter-<version>-source.zip` (the Python install), each with a `.sha256` file,
+   whenever a tag like v0.5.0 is pushed, and attaches them to a GitHub Release.
 2. The app asks api.github.com for the latest release of the configured repo.
    (No token: the repo's releases must be public.)
 3. If it is newer, the owner clicks Install: the installer is downloaded, its SHA-256 is
@@ -87,10 +88,14 @@ def check(repo: str, current: str, timeout: float = 8.0) -> dict:
 
     tag = data.get("tag_name", "")
     assets = data.get("assets", []) or []
-    installer = next((a for a in assets if a.get("name", "").lower().endswith("-setup.exe")), None)
-    checksum = None
-    if installer:
-        checksum = next((a for a in assets if a.get("name") == installer["name"] + ".sha256"), None)
+    def pick(suffix):
+        a = next((a for a in assets if a.get("name", "").lower().endswith(suffix)), None)
+        c = next((c for c in assets if a and c.get("name") == a["name"] + ".sha256"), None)
+        info = {"name": a["name"], "url": a["browser_download_url"], "size": a.get("size", 0)} if a else None
+        return info, (c["browser_download_url"] if c else None)
+
+    installer, checksum = pick("-setup.exe")
+    source, source_checksum = pick("-source.zip")
     newer = bool(tag) and is_newer(tag, current)
     return {
         "current": current,
@@ -100,20 +105,25 @@ def check(repo: str, current: str, timeout: float = 8.0) -> dict:
         "notes": (data.get("body") or "")[:4000],
         "page": data.get("html_url", ""),
         "published": data.get("published_at", ""),
-        "installer": {"name": installer["name"], "url": installer["browser_download_url"],
-                      "size": installer.get("size", 0)} if installer else None,
-        "checksum_url": checksum["browser_download_url"] if checksum else None,
+        "installer": installer,
+        "checksum_url": checksum,
+        "source": source,
+        "source_checksum_url": source_checksum,
     }
 
 
-def download(info: dict, dest_dir: Path | None = None, progress=None, timeout: float = 30.0) -> Path:
-    """Download the installer and verify it against the published SHA-256. Returns the file path."""
-    inst = info.get("installer")
+def download(info: dict, dest_dir: Path | None = None, progress=None, timeout: float = 30.0,
+             kind: str = "installer") -> Path:
+    """Download the installer (kind='installer') or the Python package (kind='source') and verify
+    it against the published SHA-256. Returns the file path."""
+    inst = info.get(kind)
+    sum_url = info.get("checksum_url" if kind == "installer" else "source_checksum_url")
     if not inst:
-        raise UpdateError("This release has no Windows installer attached.")
-    if not info.get("checksum_url"):
+        raise UpdateError("This release has no " + ("Windows installer" if kind == "installer"
+                                                    else "Python package (-source.zip)") + " attached.")
+    if not sum_url:
         raise UpdateError("This release has no .sha256 file: refusing to install an unverified download.")
-    with _get(info["checksum_url"], timeout) as r:
+    with _get(sum_url, timeout) as r:
         expected = r.read().decode("ascii", errors="replace").split()[0].strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise UpdateError("The .sha256 file is not a valid SHA-256 checksum.")
@@ -189,11 +199,16 @@ def reveal(path: Path) -> None:
 class Updater:
     """State for the UI: check, download in the background, then install on request."""
 
-    def __init__(self, current: str, repo_getter) -> None:
+    def __init__(self, current: str, repo_getter, mode: str = "installer", root: Path | None = None) -> None:
+        """mode 'installer': the .exe install (runs the downloaded setup.exe).
+        mode 'python': the Python install in `root` (unpacks .py files, no program is started)."""
         self.current = current
         self._repo = repo_getter
+        self.mode = mode
+        self.root = root
+        self.staged: str | None = None  # python mode: version unpacked and ready to switch to
         self._lock = threading.Lock()
-        self.state = "idle"  # idle, checking, ready, downloading, downloaded, error
+        self.state = "idle"  # idle, checking, ready, downloading, preparing, downloaded, error
         self.info: dict | None = None
         self.error = ""
         self.progress = 0.0
@@ -201,7 +216,10 @@ class Updater:
 
     def status(self) -> dict:
         with self._lock:
-            return {"state": self.state, "info": self.info, "error": self.error,
+            info = dict(self.info) if self.info else None
+            if info is not None:
+                info["package"] = info.get("source" if self.mode == "python" else "installer")
+            return {"state": self.state, "info": info, "error": self.error, "mode": self.mode,
                     "progress": round(self.progress, 3), "current": self.current}
 
     def check(self) -> dict:
@@ -220,7 +238,7 @@ class Updater:
         with self._lock:
             if not (self.info and self.info.get("available")):
                 raise UpdateError("No newer version to download. Check for updates first.")
-            if self.state == "downloading":
+            if self.state in ("downloading", "preparing"):
                 return
             self.state, self.progress, self.error = "downloading", 0.0, ""
             info = self.info
@@ -230,10 +248,21 @@ class Updater:
                 with self._lock:
                     self.progress = done / total if total else 0.0
             try:
-                path = download(info, progress=prog)
-                with self._lock:
-                    self.file, self.state, self.progress = path, "downloaded", 1.0
-            except (UpdateError, OSError) as exc:
+                if self.mode == "python":
+                    from . import pyinstall
+
+                    path = download(info, dest_dir=self.root / "downloads", progress=prog, kind="source")
+                    with self._lock:
+                        self.state = "preparing"
+                    ver = pyinstall.install_version(path, self.root)
+                    with self._lock:
+                        self.file, self.staged, self.state, self.progress = path, ver, "downloaded", 1.0
+                else:
+                    path = download(info, progress=prog)
+                    with self._lock:
+                        self.file, self.state, self.progress = path, "downloaded", 1.0
+            except Exception as exc:  # UpdateError, OSError, InstallError: shown in the UI
+                log.warning("Update failed: %s", exc)
                 with self._lock:
                     self.state, self.error = "error", str(exc)
 

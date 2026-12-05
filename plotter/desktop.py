@@ -3,6 +3,7 @@
     A5Plotter.exe              # installed app (built by GitHub Actions)
     python -m plotter.desktop  # same thing from source
     python -m plotter.desktop --sim
+    A5Plotter.pyw              # the Python install (see plotter/pyinstall.py)
 
 The UI is the same local web page as `python -m plotter.app`, served on 127.0.0.1 only
 (not reachable from the network) and shown in a native window (Microsoft Edge WebView2,
@@ -68,9 +69,19 @@ def main(argv: list[str] | None = None) -> None:
                 pass
         os._exit(0)
 
+    from . import pyinstall
     from .app import build
 
-    app, ctrl, settings = build(args.sim, args.sim_speed, with_updater=True, on_quit=quit_app)
+    py_root = pyinstall.current_root()
+    if getattr(sys, "frozen", False):
+        mode = "installer"
+    elif py_root is not None:
+        mode = "python"
+    else:
+        mode = None  # running from a git checkout: update with git pull
+    app, ctrl, settings = build(args.sim, args.sim_speed, update_mode=mode, on_quit=quit_app,
+                                install_root=py_root)
+    clients = app.extensions["plotter_clients"]
     if args.sim:
         try:
             ctrl.connect("SIM")
@@ -88,9 +99,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         shown = False
         if not args.browser:
-            shown = _run_window(url, ctrl, window_ref)
+            # Python install: always the Edge app window (Microsoft-signed, nothing for
+            # Smart App Control to block). Otherwise pywebview first, Edge as fallback.
+            if mode != "python":
+                shown = _run_window(url, ctrl, window_ref)
             if not shown:
-                shown = _run_edge_app(url)
+                shown = _run_edge_app(url, clients)
         if not shown:
             webbrowser.open(url)
             log.info("Running in the browser. Close this window / press Ctrl+C to quit.")
@@ -170,10 +184,11 @@ def _find_edge() -> str | None:
     return None
 
 
-def _run_edge_app(url: str) -> bool:
-    """Second choice: Microsoft Edge in app mode (own window, no address bar or tabs).
+def _run_edge_app(url: str, clients: dict) -> bool:
+    """Microsoft Edge in app mode (own window, no address bar or tabs).
 
-    A separate Edge profile keeps it its own process, so we can wait until the window closes.
+    The app keeps running while its page is open: Edge may hand the window to an Edge process
+    that is already running, so we watch the page's event stream instead of the Edge process.
     """
     if sys.platform != "win32":
         return False
@@ -190,8 +205,26 @@ def _run_edge_app(url: str) -> bool:
         log.warning("Edge app window failed (%s): using the browser.", exc)
         return False
     log.info("App window open (Edge app mode).")
-    proc.wait()
+    _wait_for_page_closed(clients, proc)
     return True
+
+
+def _wait_for_page_closed(clients: dict, proc=None, grace: float = 4.0, first_timeout: float = 120.0) -> None:
+    """Return once the UI page has been closed (no open event stream for `grace` seconds)."""
+    import time
+
+    start = time.monotonic()
+    while True:
+        time.sleep(0.5)
+        now = time.monotonic()
+        if clients["active"] > 0:
+            continue
+        if clients["seen"]:
+            if now - clients["last_left"] > grace:
+                return
+        elif now - start > first_timeout and (proc is None or proc.poll() is not None):
+            log.warning("The app window never connected: quitting.")
+            return
 
 
 if __name__ == "__main__":

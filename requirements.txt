@@ -1,7 +1,4 @@
-flask>=3.0
-waitress>=3.0
-pyserial>=3.5
-svgelements>=1.9
-pywebview>=5.0
+-r requirements-app.txt
+pywebview>=5.0   # app window of the .exe build (the Python install uses an Edge app window)
 pytest>=8
 ruff>=0.5

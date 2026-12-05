@@ -6,21 +6,37 @@
 
 ## 1. Install
 
-### The normal way: installer from GitHub Releases
-1. Open the repository's **Releases** page on GitHub.
-2. Download `A5Plotter-<version>-setup.exe` and run it. It installs for your Windows user only, so it needs no admin password.
-3. Windows SmartScreen may say "Windows protected your PC", because the app isn't code-signed. Click **More info**, then **Run anyway**.
-4. Start **A5 Plotter** from the Start menu. There's also an **A5 Plotter (simulator)** shortcut for practising without the machine.
+There are two ways. **Use the Python install** if Windows Smart App Control blocks the `.exe` (error "An Application Control policy has blocked this file").
 
-The app window uses Microsoft Edge WebView2, which is already part of Windows 10/11. Logs go to `C:\Users\<you>\plotter-data\logs\plotter.log`.
+### A. Python install (recommended: nothing for Smart App Control to block)
+The app runs as plain `.py` files on the official python.org Python, which Microsoft trusts because it is signed. The window is Microsoft Edge in app mode: no address bar or tabs. No `.exe` is ever downloaded, so updates are never blocked.
+
+1. **Install Python** (once): download **Python 3.12** from python.org (Downloads → Windows → "Windows installer (64-bit)") and run it. The defaults are fine.
+2. **Download the setup file:** on the repository's **Releases** page, open the newest release and download **`A5Plotter-setup.py`**.
+3. **Double-click `A5Plotter-setup.py`.** A black window shows the progress for 1–3 minutes; it needs internet. It:
+   - downloads the newest version and checks its SHA-256;
+   - installs it in `C:\Users\<you>\AppData\Local\A5 Plotter (Python)`;
+   - creates **A5 Plotter** on the desktop and in the Start menu, plus **A5 Plotter (simulator)** in the Start menu.
+4. Answer **Y** to start it now. From then on, use the desktop icon.
+
+- If double-clicking opens the file in an editor instead: right-click it, choose **Open with → Python**.
+- Run the setup again at any time to repair the install. Your settings and files are kept.
+- **To uninstall:** delete the folder `AppData\Local\A5 Plotter (Python)` and the shortcuts.
+
+### B. Installer (.exe)
+1. On the **Releases** page, download `A5Plotter-<version>-setup.exe` and run it. It installs for your Windows user only, so it needs no admin password.
+2. If SmartScreen says "Windows protected your PC": click **More info**, then **Run anyway**. If **Smart App Control** blocks it, use the Python install instead.
+3. Start **A5 Plotter** from the Start menu.
+
+Logs go to `C:\Users\<you>\plotter-data\logs\plotter.log`.
 
 ### Updates
-- **Settings → Software → Check for updates.** It also checks automatically at start-up; untick "Check when the app starts" to turn that off.
-- When a newer version exists, a blue bar appears at the top. Click **Download update**, then **Install and restart**.
-- The installer is checked against its published SHA-256 before it runs.
-- Updates never install by themselves, and never while a plot is running.
-- The USB connection is closed during the update; the motors stay powered.
-- **The repository's releases must be public.** GitHub won't serve releases of a private repository to an app without a token. While the repo is private, the check says "No public release found", and you can install updates by hand from the Releases page.
+- **Settings → Software → Check for updates.** The app also checks at start-up; untick "Check when the app starts" to stop that.
+- If a newer version exists, a blue bar appears:
+  - **Python install:** click **Download and prepare update**. The app downloads it, checks its SHA-256 and installs the libraries; the plotter keeps working meanwhile. Then click **Install and restart**: the window closes and reopens with the new version. The previous version is kept, and a failed update never touches the working one.
+  - **.exe install:** click **Download update**, then **Install and restart**. If Windows blocks the installer, click **Open download folder** and run it by hand.
+- Updates never install by themselves, and never while a plot is running. The USB connection is closed during the update; the motors stay powered.
+- The repository's releases must be public.
 
 ### From source (for development)
 1. Install **Python 3.11 or newer** from python.org. Tick **"Add python.exe to PATH"**.
@@ -33,7 +49,7 @@ The app window uses Microsoft Edge WebView2, which is already part of Windows 10
    py -m venv .venv
    .venv\Scripts\Activate.ps1
    pip install -r requirements.txt
-   python -m plotter.desktop          # app window
+   python -m plotter.desktop          # app window (pywebview, else Edge app window)
    python -m plotter.desktop --sim    # app window, simulated machine
    python -m plotter.app --sim        # plain web server + browser (as on the Pi)
    ```
@@ -97,7 +113,8 @@ The port you used is remembered in `C:\Users\<you>\.config\plotter\settings.json
    - runs the tests;
    - builds the app with PyInstaller and starts it once as a smoke test;
    - builds the installer with Inno Setup;
-   - publishes a Release with `A5Plotter-0.4.1-setup.exe` and its `.sha256` file.
+   - installs the Python package end-to-end on the Windows build machine and starts it;
+   - publishes a Release with `A5Plotter-0.4.1-setup.exe`, `A5Plotter-0.4.1-source.zip` (each with a `.sha256` file) and `A5Plotter-setup.py`.
 4. Installed apps find the new release at their next update check.
 
 Every push also runs the tests on Windows and Linux (`.github/workflows/ci.yml`).
@@ -120,7 +137,8 @@ Code layout:
 | `plotter/web/` | Flask API, Server-Sent Events, the single-page UI (no CDN, works offline) |
 | `plotter/config.py` | App settings with validation |
 | `plotter/desktop.py` | Windows app window (pywebview), logging, close-while-plotting guard |
-| `plotter/updater.py` | GitHub Releases check, verified download, silent install |
+| `plotter/updater.py` | GitHub Releases check, verified download, install (.exe or Python mode) |
+| `plotter/pyinstall.py` | The Python install: versions folder, launcher, shortcuts (.lnk without COM) |
 | `packaging/` | PyInstaller spec, Inno Setup installer script, app icon |
 
 Not done yet (later milestones): Pi install and systemd services, OLED, under-voltage monitor, hatch fills, multi-pen jobs, password.

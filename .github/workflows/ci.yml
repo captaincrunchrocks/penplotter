@@ -23,3 +23,7 @@ jobs:
         run: python -m ruff check plotter tests
       - name: Tests (simulator only, never real hardware)
         run: python -m pytest -q
+      - name: Python install end-to-end (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/test_python_install.ps1

@@ -72,6 +72,13 @@ jobs:
           "$h  A5Plotter-$env:APP_VERSION-setup.exe" | Out-File -Encoding ascii -NoNewline "$f.sha256"
           Get-Content "$f.sha256"
 
+      - name: Python install end-to-end test
+        shell: pwsh
+        run: ./.github/scripts/test_python_install.ps1
+
+      - name: Python install package (source zip + setup script)
+        run: python packaging/make_source_zip.py dist
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -80,3 +87,6 @@ jobs:
           files: |
             dist/A5Plotter-${{ env.APP_VERSION }}-setup.exe
             dist/A5Plotter-${{ env.APP_VERSION }}-setup.exe.sha256
+            dist/A5Plotter-${{ env.APP_VERSION }}-source.zip
+            dist/A5Plotter-${{ env.APP_VERSION }}-source.zip.sha256
+            dist/A5Plotter-setup.py

@@ -22,8 +22,12 @@ from .grbl.transport import SerialTransport
 log = logging.getLogger("plotter")
 
 
-def build(simulate: bool, sim_speed: float = 1.0, with_updater: bool = False, on_quit=None):
-    """Create settings, controller and the Flask app. Returns (app, ctrl, settings)."""
+def build(simulate: bool, sim_speed: float = 1.0, update_mode: str | None = None, on_quit=None,
+          install_root=None):
+    """Create settings, controller and the Flask app. Returns (app, ctrl, settings).
+
+    update_mode: None (no updates, e.g. a git checkout), 'installer' (.exe install) or
+    'python' (Python install in install_root)."""
     settings = config.load()
     sim = GrblSimulator(speed=sim_speed) if simulate else None
 
@@ -37,10 +41,10 @@ def build(simulate: bool, sim_speed: float = 1.0, with_updater: bool = False, on
     ctrl = Controller(factory, pen_up_z=lambda: settings.pen_up_z)
     ctrl.auto_reconnect = settings.auto_reconnect
     updater = None
-    if with_updater:
+    if update_mode:
         from .updater import Updater
 
-        updater = Updater(__version__, lambda: settings.update_repo)
+        updater = Updater(__version__, lambda: settings.update_repo, mode=update_mode, root=install_root)
 
     from .web.routes import create_app
 

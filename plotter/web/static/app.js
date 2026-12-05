@@ -370,18 +370,21 @@ function renderUpdate(st, enabled) {
     return;
   }
   const info = st.info, avail = info && info.available;
-  $("updDownload").classList.toggle("hidden", !(avail && ["ready", "error"].includes(st.state) && info.installer));
+  $("swMode").textContent = st.mode === "python" ? "(Python install)" : "(installed app)";
+  $("updDownload").classList.toggle("hidden", !(avail && ["ready", "error"].includes(st.state) && info.package));
+  $("updDownload").textContent = st.mode === "python" ? "Download and prepare update" : "Download update";
   $("updInstall").classList.toggle("hidden", st.state !== "downloaded");
-  $("updReveal").classList.toggle("hidden", st.state !== "downloaded");
-  $("updBar").classList.toggle("hidden", st.state !== "downloading");
+  $("updReveal").classList.toggle("hidden", st.state !== "downloaded" || st.mode === "python");
+  $("updBar").classList.toggle("hidden", !["downloading", "preparing"].includes(st.state));
   $("updFill").style.width = Math.round((st.progress || 0) * 100) + "%";
   let msg = "";
   if (st.state === "checking") msg = "Checking GitHub…";
   else if (st.state === "error") msg = "⚠ " + st.error;
   else if (st.state === "downloading") msg = `Downloading ${Math.round(st.progress * 100)}%…`;
+  else if (st.state === "preparing") msg = "Installing libraries for the new version (up to a few minutes)… The plotter keeps working meanwhile.";
   else if (st.state === "downloaded") msg = S.installError ? "⚠ " + S.installError
     : `Version ${info.latest} downloaded and verified. Ready to install.`;
-  else if (info && avail) msg = `Version ${info.latest} is available (you have ${st.current}).` + (info.installer ? "" : " No installer attached to this release.");
+  else if (info && avail) msg = `Version ${info.latest} is available (you have ${st.current}).` + (info.package ? "" : " This release has no package for this kind of install.");
   else if (info) msg = `You have the latest version (${st.current}).`;
   $("updStatus").textContent = msg;
   $("updNotes").textContent = avail ? (info.name + "\n\n" + (info.notes || "")) : "";
@@ -393,17 +396,18 @@ function renderUpdate(st, enabled) {
 async function pollUpdate() {
   const r = await api("GET", "/api/update");
   renderUpdate(r.status, r.enabled);
-  if (r.status.state === "downloading" || r.status.state === "checking") setTimeout(pollUpdate, 500);
+  if (["downloading", "preparing", "checking"].includes(r.status.state)) setTimeout(pollUpdate, 500);
   return r;
 }
 $("updCheck").onclick = () => run(async () => { await api("POST", "/api/update/check"); await pollUpdate(); });
 $("updDownload").onclick = () => run(async () => { await api("POST", "/api/update/download"); pollUpdate(); });
 $("updInstall").onclick = () => run(async () => {
-  if (!await confirmDlg("Install the update?", "<p>The USB connection is closed (motors stay powered), the installer runs, and the app restarts by itself in about a minute.</p>", "Install")) return;
+  if (!await confirmDlg("Install the update?", "<p>The USB connection is closed (motors stay powered) and the app restarts with the new version. Click Connect again afterwards.</p>", "Install")) return;
   S.installError = null;
   try {
     const r = await api("POST", "/api/update/install", { confirm: true });
     toast(r.note);
+    if (r.close_window) { S.closing = true; setTimeout(() => window.close(), 1500); }
   } catch (e) {
     S.installError = e.message;
     await pollUpdate();
@@ -414,6 +418,12 @@ $("updReveal").onclick = () => run(() => api("POST", "/api/update/reveal"));
 document.querySelector('[data-cfg="check_updates"]').onchange = (e) =>
   run(() => api("POST", "/api/config", { check_updates: e.target.checked }));
 $("updateBarBtn").onclick = () => { document.querySelector('.tabs [data-tab="settings"]').click(); };
+
+// closing the app window during a plot stops the plot (safe stop), so ask first
+window.addEventListener("beforeunload", (e) => {
+  const j = S.state && S.state.job;
+  if (!S.closing && j && (j.state === "running" || j.state === "paused")) { e.preventDefault(); e.returnValue = ""; }
+});
 
 // ------------------------------------------------------------------ start
 (async () => {

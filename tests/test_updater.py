@@ -108,7 +108,7 @@ def test_refuses_other_hosts():
 
 
 def test_updater_state_machine(fake_github, monkeypatch, tmp_path):
-    monkeypatch.setattr(updater.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(updater, "default_download_dir", lambda: tmp_path)
     u = Updater("0.4.0", lambda: "o/r")
     assert u.check()["state"] == "ready"
     u.start_download()
