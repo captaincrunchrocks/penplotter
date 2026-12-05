@@ -123,6 +123,8 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ## Stage 4 — Driver current (Vref), motors still unplugged
 
+> **Your drivers came set to about 1.3 V** (checked 5 Dec), which is ≈ 1 A with R100: about three times what the 0.35 A motors are rated for. **Never connect motors until every driver reads 0.40 V.**
+
 On a TMC2208 the current is set by Vref alone, so you can set it safely with no motors connected. That saves plugging motors in while the current is still unknown.
 
 1. Uno on USB, 24 V **on**, motors unplugged.
@@ -237,6 +239,7 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | Driver that shorted the Uno's 5 V (5 Dec): socket / meter result / verdict | A / VIO–GND reads different from the 3 good drivers / faulty, replace |
 | Supply at the shield (V) | |
 | Pi USB-C adapter label (V / A) | |
+| Vref as delivered (V) | 1.3 on all |
 | Vref X / Y / Z / A (V) | / / / |
 | Y-R plug reversed? (Y/N) | |
 | Motor temperature after 10 min (cool / warm / hot) | |
