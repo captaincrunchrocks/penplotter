@@ -87,7 +87,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 ### 1.4 Drivers (TMC2208 V1.2 clone)
 - [ ] The labels are on the **underside** of the driver. Each driver goes in with its **VM** pin in the hole you marked in 1.3. That puts **EN** at the shield's EN corner, diagonally opposite VM. Check all four twice: a reversed driver burns out at power-up.
 - [x] Sense resistors confirmed **R100** (0.100 Ω), checked 4 Dec 2026. If a replacement driver arrives later, check it again: R110 boards need the other row of the Stage 4 table.
-- [ ] Heatsinks stuck on the chip, not touching any pins or the pot.
+- [ ] **Your V1.2 boards mount chip-down:** the chip and the Vref pot face the shield, and the labelled side with the **gold square (thermal pad)** faces up. Stick the heatsink on that **gold pad**, not touching any pins and **not covering the small hole beside the VM label**. That hole is your access to the pot. Set Vref (Stage 4) before fitting the heatsinks.
 - [ ] The microstep jumpers sit **under** the drivers. Fit the M0 + M1 caps first, then seat the drivers. If a driver is already in, pull it straight up with power off, fit the caps, and reseat it with VM in the marked hole.
 
 ### 1.5 Power chain (adapter unplugged)
@@ -128,7 +128,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 On a TMC2208 the current is set by Vref alone, so you can set it safely with no motors connected. That saves plugging motors in while the current is still unknown.
 
 1. Uno on USB, 24 V **on**, motors unplugged.
-2. Meter black probe on GND, red probe on the pot's metal top. Turn with the ceramic screwdriver.
+2. The pot is on the underside (chip-down board). Reach it through the **small hole beside the VM label** on the top. Meter black probe on GND, red probe through the hole onto the pot's metal top. Adjust with a ceramic or plastic screwdriver through the same hole, in very small steps (anticlockwise usually lowers it; follow the meter). If you can't reach it: power off, pull the driver, nudge the pot, reseat it and measure again.
 3. Set each driver according to the sense resistor you read in 1.4. The motors are rated **0.35 A**. Aim for 0.30–0.33 A.
 
    | Sense resistor | Formula (TMC2208 datasheet, internal Vref scaling) | Start at | Never above (0.35 A) |
