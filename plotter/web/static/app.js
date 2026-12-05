@@ -372,13 +372,15 @@ function renderUpdate(st, enabled) {
   const info = st.info, avail = info && info.available;
   $("updDownload").classList.toggle("hidden", !(avail && ["ready", "error"].includes(st.state) && info.installer));
   $("updInstall").classList.toggle("hidden", st.state !== "downloaded");
+  $("updReveal").classList.toggle("hidden", st.state !== "downloaded");
   $("updBar").classList.toggle("hidden", st.state !== "downloading");
   $("updFill").style.width = Math.round((st.progress || 0) * 100) + "%";
   let msg = "";
   if (st.state === "checking") msg = "Checking GitHub…";
   else if (st.state === "error") msg = "⚠ " + st.error;
   else if (st.state === "downloading") msg = `Downloading ${Math.round(st.progress * 100)}%…`;
-  else if (st.state === "downloaded") msg = `Version ${info.latest} downloaded and verified. Ready to install.`;
+  else if (st.state === "downloaded") msg = S.installError ? "⚠ " + S.installError
+    : `Version ${info.latest} downloaded and verified. Ready to install.`;
   else if (info && avail) msg = `Version ${info.latest} is available (you have ${st.current}).` + (info.installer ? "" : " No installer attached to this release.");
   else if (info) msg = `You have the latest version (${st.current}).`;
   $("updStatus").textContent = msg;
@@ -398,9 +400,17 @@ $("updCheck").onclick = () => run(async () => { await api("POST", "/api/update/c
 $("updDownload").onclick = () => run(async () => { await api("POST", "/api/update/download"); pollUpdate(); });
 $("updInstall").onclick = () => run(async () => {
   if (!await confirmDlg("Install the update?", "<p>The USB connection is closed (motors stay powered), the installer runs, and the app restarts by itself in about a minute.</p>", "Install")) return;
-  const r = await api("POST", "/api/update/install", { confirm: true });
-  toast(r.note);
+  S.installError = null;
+  try {
+    const r = await api("POST", "/api/update/install", { confirm: true });
+    toast(r.note);
+  } catch (e) {
+    S.installError = e.message;
+    await pollUpdate();
+    throw e;
+  }
 });
+$("updReveal").onclick = () => run(() => api("POST", "/api/update/reveal"));
 document.querySelector('[data-cfg="check_updates"]').onchange = (e) =>
   run(() => api("POST", "/api/config", { check_updates: e.target.checked }));
 $("updateBarBtn").onclick = () => { document.querySelector('.tabs [data-tab="settings"]').click(); };

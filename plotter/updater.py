@@ -118,7 +118,7 @@ def download(info: dict, dest_dir: Path | None = None, progress=None, timeout: f
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
         raise UpdateError("The .sha256 file is not a valid SHA-256 checksum.")
 
-    dest_dir = dest_dir or Path(tempfile.gettempdir()) / "a5plotter-update"
+    dest_dir = dest_dir or default_download_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     name = re.sub(r"[^A-Za-z0-9._-]", "_", inst["name"])
     target = dest_dir / name
@@ -146,13 +146,44 @@ def download(info: dict, dest_dir: Path | None = None, progress=None, timeout: f
     return target
 
 
+def default_download_dir() -> Path:
+    """Downloads\\A5 Plotter updates: easy to find by hand, and not %TEMP%, where some
+    Windows application-control policies refuse to run programs."""
+    downloads = Path.home() / "Downloads"
+    base = downloads if downloads.is_dir() else Path(tempfile.gettempdir())
+    return base / "A5 Plotter updates"
+
+
+class InstallerBlocked(UpdateError):
+    """Windows refused to start the installer (Smart App Control / App Control policy)."""
+
+
+# Windows error codes for "this program was blocked by policy"
+_BLOCKED_WINERRORS = {4551, 4553, 1260, 225}
+
+
 def launch_installer(path: Path) -> None:
     """Start the Inno Setup installer silently; it closes this app, updates and restarts it."""
     if sys.platform != "win32":
         raise UpdateError("Installing updates is only supported on Windows.")
     flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen([str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
-                     creationflags=flags, close_fds=True)
+    try:
+        subprocess.Popen([str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                         creationflags=flags, close_fds=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) in _BLOCKED_WINERRORS:
+            raise InstallerBlocked(
+                "Windows blocked the installer (Smart App Control / App Control policy), because the "
+                "app is not code-signed. Nothing was changed. Click 'Open download folder' and "
+                "double-click the installer yourself, or download it from the Releases page.") from exc
+        raise
+
+
+def reveal(path: Path) -> None:
+    """Open Explorer with the file selected."""
+    if sys.platform != "win32":
+        raise UpdateError("Only supported on Windows.")
+    subprocess.Popen(["explorer", "/select,", str(path)])
 
 
 class Updater:

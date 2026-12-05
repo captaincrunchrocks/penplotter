@@ -50,8 +50,8 @@ def create_app(
     def ok(**kw):
         return jsonify({"ok": True, **kw})
 
-    def fail(msg: str, code: int = 400):
-        return jsonify({"ok": False, "error": msg}), code
+    def fail(msg: str, code: int = 400, **extra):
+        return jsonify({"ok": False, "error": msg, **extra}), code
 
     @app.errorhandler(GrblError)
     def _grbl_error(exc):
@@ -433,6 +433,18 @@ def create_app(
             return fail(str(exc))
         return ok(status=updater.status())
 
+    @app.post("/api/update/reveal")
+    def api_update_reveal():
+        if updater is None or updater.file is None:
+            return fail("Nothing downloaded yet.")
+        from ..updater import UpdateError, reveal
+
+        try:
+            reveal(updater.file)
+        except (UpdateError, OSError) as exc:
+            return fail(str(exc))
+        return ok(file=str(updater.file))
+
     @app.post("/api/update/install")
     def api_update_install():
         if updater is None:
@@ -446,14 +458,16 @@ def create_app(
         st = updater.status()
         if st["state"] != "downloaded" or updater.file is None:
             return fail("Download the update first.")
-        from ..updater import UpdateError, launch_installer
+        from ..updater import InstallerBlocked, UpdateError, launch_installer
 
-        if ctrl.connected:
-            ctrl.disconnect()  # motors stay energised: closing the port does not reset the Uno
         try:
-            launch_installer(updater.file)
+            launch_installer(updater.file)  # first, so a blocked installer leaves the connection alone
+        except InstallerBlocked as exc:
+            return fail(str(exc), 409, blocked=True, file=str(updater.file))
         except (UpdateError, OSError) as exc:
             return fail(str(exc))
+        if ctrl.connected:
+            ctrl.disconnect()  # motors stay energised: closing the port does not reset the Uno
         if on_quit:
             import threading
 

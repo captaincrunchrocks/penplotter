@@ -150,3 +150,18 @@ def test_update_api_disabled_from_source(tmp_path, monkeypatch, sim):
     app = create_app(Controller(lambda p: sim), config.Settings(), simulated=True)
     r = app.test_client().get("/api/update").json
     assert r["enabled"] is False
+
+
+def test_blocked_installer_is_reported_not_crashing(monkeypatch, tmp_path):
+    """Windows Smart App Control refusing the installer (WinError 4551) gives a clear error."""
+    import plotter.updater as up
+
+    def blocked(*a, **k):
+        exc = OSError("An Application Control policy has blocked this file")
+        exc.winerror = 4551
+        raise exc
+
+    monkeypatch.setattr(up.sys, "platform", "win32")
+    monkeypatch.setattr(up.subprocess, "Popen", blocked)
+    with pytest.raises(up.InstallerBlocked, match="Open download folder"):
+        up.launch_installer(tmp_path / "A5Plotter-0.4.1-setup.exe")
