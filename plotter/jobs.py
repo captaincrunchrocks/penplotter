@@ -99,6 +99,29 @@ def _round_polys(polys, digits: int = 2, max_points: int = 150_000) -> list[list
     return out
 
 
+def make_text_svg(text_opts, opts: PlotOptions, s: Settings, out_dir: Path) -> dict:
+    """Typed text -> an SVG file the size of the page, ready for prepare_svg with 'Actual size'.
+
+    The text is laid out inside the margins; long lines wrap at the margin.
+    """
+    from .geometry.text import layout, to_svg
+
+    page = page_spec(opts.page, opts.custom_w, opts.custom_h)
+    turned = (opts.rotation + page.extra_rotation) % 180 == 90  # art is laid out before turning
+    art_w, art_h = (page.height, page.width) if turned else (page.width, page.height)
+    margin = s.margin if opts.margin is None else opts.margin
+    area_w, area_h = art_w - 2 * margin, art_h - 2 * margin
+    if area_w <= 0 or area_h <= 0:
+        raise ValueError("The margin is too large for the page.")
+    res = layout(text_opts, area_w, area_h)
+    first = " ".join(res.lines[0].split()[:4]) if res.lines else "text"
+    name = safe_filename(f"text_{first}_{int(time.time()) % 100000}.svg")
+    (out_dir / name).write_text(to_svg(res.polylines, art_w, art_h, margin, margin, title=text_opts.text[:80]),
+                                encoding="utf-8")
+    return {"name": name, "lines": len(res.lines), "warnings": res.warnings,
+            "size_mm": [round(res.width, 1), round(res.height, 1)]}
+
+
 def prepare_svg(path: Path, opts: PlotOptions, s: Settings, grbl: dict[int, float], out_dir: Path) -> Prepared:
     page: PageSpec = page_spec(opts.page, opts.custom_w, opts.custom_h)
     art = load_svg(path, s.tolerance)

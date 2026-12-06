@@ -187,16 +187,49 @@ $("uploadBtn").onclick = () => run(async () => {
   toast("Uploaded " + d.name); loadFiles();
 });
 $("optPage").onchange = () => document.querySelectorAll(".custom").forEach((l) => l.classList.toggle("hidden", $("optPage").value !== "custom"));
+function pageOpts() {
+  return { page: $("optPage").value, custom_w: $("optW").value, custom_h: $("optH").value,
+    margin: $("optMargin").value, rotation: $("optRot").value };
+}
+async function prepareFile(extraWarnings = []) {
+  const r = await api("POST", "/api/prepare", {
+    file: S.file, ...pageOpts(), fit: $("optFit").value, mirror: $("optMirror").checked, draw_feed: $("optDraw").value,
+  });
+  showPrepared(r);
+  if (extraWarnings.length) $("warnings").innerHTML = extraWarnings.map((w) => `<li>${esc(w)}</li>`).join("") + $("warnings").innerHTML;
+  $("prepCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 $("prepareBtn").onclick = () => run(async () => {
   $("prepareBtn").disabled = true; $("prepareBtn").textContent = "Preparing…";
+  try { await prepareFile(); } finally { $("prepareBtn").disabled = false; $("prepareBtn").textContent = "Prepare"; }
+});
+
+// ------------------------------------------------------------------ text
+const TXT_KEY = "a5plotter.text";
+async function loadFonts() {
+  const d = await api("GET", "/api/text/fonts");
+  $("txtFont").innerHTML = d.fonts.map((f) => `<option>${esc(f)}</option>`).join("");
+  const saved = JSON.parse(localStorage.getItem(TXT_KEY) || "{}");
+  $("txtFont").value = saved.font || d.default;
+  if (saved.text) $("txtInput").value = saved.text;
+  for (const [id, k] of [["txtSize", "size"], ["txtLine", "line_spacing"], ["txtLetter", "letter_spacing"], ["txtAlign", "align"]]) {
+    if (saved[k] !== undefined) $(id).value = saved[k];
+  }
+  if (saved.wrap !== undefined) $("txtWrap").checked = saved.wrap;
+}
+$("txtMake").onclick = () => run(async () => {
+  const t = { text: $("txtInput").value, font: $("txtFont").value, size: $("txtSize").value,
+    line_spacing: $("txtLine").value, letter_spacing: $("txtLetter").value, align: $("txtAlign").value,
+    wrap: $("txtWrap").checked };
+  localStorage.setItem(TXT_KEY, JSON.stringify(t));
+  $("txtMake").disabled = true; $("txtMake").textContent = "Preparing…";
   try {
-    const r = await api("POST", "/api/prepare", {
-      file: S.file, page: $("optPage").value, custom_w: $("optW").value, custom_h: $("optH").value,
-      fit: $("optFit").value, margin: $("optMargin").value, rotation: $("optRot").value,
-      mirror: $("optMirror").checked, draw_feed: $("optDraw").value,
-    });
-    showPrepared(r);
-  } finally { $("prepareBtn").disabled = false; $("prepareBtn").textContent = "Prepare"; }
+    const r = await api("POST", "/api/text", { ...t, ...pageOpts() });
+    S.file = r.name; $("selectedFile").textContent = r.name; $("prepareBtn").disabled = false;
+    $("optFit").value = "false"; $("optMirror").checked = false;  // the text file is already page-sized
+    loadFiles();
+    await prepareFile(r.warnings);
+  } finally { $("txtMake").disabled = false; $("txtMake").textContent = "Prepare text"; }
 });
 async function loadPrepared(id) {
   S._loadingPrep = true;
@@ -429,6 +462,7 @@ window.addEventListener("beforeunload", (e) => {
 (async () => {
   await run(loadConfig);
   await run(loadPorts);
+  run(loadFonts);
   const st = await (await fetch("/api/state")).json();
   render(st);
   connectEvents();

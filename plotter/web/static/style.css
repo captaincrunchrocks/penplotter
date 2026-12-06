@@ -123,3 +123,6 @@ dialog td { border-bottom: 1px solid var(--line); padding: 3px 4px; }
 }
 .updatebar { background: #12304f; color: #cfe6ff; padding: 8px 12px; display: flex; gap: 10px; align-items: center; }
 .notes { white-space: pre-wrap; background: #111316; border-radius: 8px; padding: 8px; font-size: 12.5px; max-height: 220px; overflow: auto; }
+textarea { width: 100%; background: #111316; color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px; font: 15px/1.4 var(--mono); resize: vertical; }
+.text-form { margin-top: 10px; }

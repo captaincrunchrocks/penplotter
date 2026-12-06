@@ -337,6 +337,32 @@ def create_app(
     def api_download(name):
         return send_from_directory(uploads, safe_filename(name), as_attachment=True)
 
+    # ------------------------------------------------------------------ text
+    @app.get("/api/text/fonts")
+    def api_text_fonts():
+        from ..geometry.text import DEFAULT_FONT, FONTS
+
+        return ok(fonts=list(FONTS), default=DEFAULT_FONT)
+
+    @app.post("/api/text")
+    def api_text():
+        """Typed text -> SVG file in the uploads (then Prepare it with 'Actual size')."""
+        from ..geometry.text import TextOptions
+        from ..jobs import make_text_svg
+
+        b = body()
+        try:
+            t = TextOptions(
+                text=str(b.get("text", "")), font=str(b.get("font", "Simple")),
+                size=float(b.get("size", 7)), line_spacing=float(b.get("line_spacing", 1)),
+                letter_spacing=float(b.get("letter_spacing", 0)), align=str(b.get("align", "left")),
+                wrap=b.get("wrap", True) in (True, "true", "1", 1, "on"),
+            )
+            res = make_text_svg(t, PlotOptions.from_dict(b), settings, uploads)
+        except (TypeError, ValueError) as exc:
+            return fail(str(exc))
+        return ok(**res)
+
     # ------------------------------------------------------------------ prepare and run
     @app.post("/api/prepare")
     def api_prepare():
