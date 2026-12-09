@@ -77,8 +77,31 @@ def test_wizard_end_to_end(client):
 
 def test_wizard_pen_height_reports_room(client):
     c, ctrl = client
-    c.post("/api/wizard/home")
+    assert c.post("/api/wizard/softlimits_off", json={"confirm": True}).json["ok"]
+    assert c.post("/api/wizard/home").json["ok"]
     jog_and_wait(c, ctrl, z=-15)
     r = c.post("/api/wizard/penheight", json={"confirm": True}).json
     assert r["ok"] and r["room"]["above"] == pytest.approx(16, abs=0.01) and r["room"]["warnings"] == []
     assert ctrl.wco[2] == pytest.approx(-16, abs=0.01)
+
+
+def test_wizard_refuses_to_measure_with_stale_soft_limits(client):
+    """Small limits on the Uno + soft limits on, set behind the app's back: the wizard must notice."""
+    c, ctrl = client
+    for line in ("$20=0", "$130=41", "$131=80", "$132=8"):
+        ctrl.command(line)
+    ctrl.read_settings()
+    ctrl.command("$20=1")  # app's copy still says 0
+    r = c.post("/api/wizard/home")
+    assert r.status_code == 409 and r.json["soft_limits_on"]
+    assert c.post("/api/wizard/softlimits_off", json={"confirm": True}).json["ok"]
+    assert ctrl.grbl_settings[20] == 0
+    assert c.post("/api/wizard/home").json["ok"]
+    jog_and_wait(c, ctrl, x=150)  # far past the old 41 mm limit
+    assert c.post("/api/wizard/mark", json={"axis": "X"}).json["wizard"]["travel"]["X"] == pytest.approx(150, abs=0.01)
+
+
+def test_console_setting_write_refreshes_app_copy(client):
+    c, ctrl = client
+    assert c.post("/api/command", json={"line": "$20=0", "confirm": True}).json["ok"]
+    assert ctrl.grbl_settings[20] == 0

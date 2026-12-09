@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -222,6 +223,7 @@ def create_app(
     def api_wizard_softlimits_off():
         if not body().get("confirm"):
             return fail("Confirmation required", 428)
+        ctrl.read_settings()
         if int(ctrl.grbl_settings.get(20, 0)) == 1:
             reply = ctrl.command("$20=0")
             ctrl.read_settings()
@@ -233,6 +235,10 @@ def create_app(
     def api_wizard_home():
         if not ctrl.homing_enabled:
             return fail("Homing is off ($22=0). Turn it on first (step 1).")
+        ctrl.read_settings()
+        if int(ctrl.grbl_settings.get(20, 0)) == 1:
+            return fail("Soft limits are on: the old limits would stop the axes before the real ends. "
+                        "Turn them off for measuring first.", 409, soft_limits_on=True)
         reply = ctrl.home()
         if not reply.ok:
             return fail(reply.text)
@@ -251,6 +257,8 @@ def create_app(
             return fail("axis must be X, Y or Z")
         if wiz["home"] is None or not ctrl.homed or ctrl.home_count != wiz["home_count"]:
             return fail("The machine was not homed by the wizard (or lost its position). Do the Home step again.")
+        if int(ctrl.grbl_settings.get(20, 0)) == 1:
+            return fail("Soft limits are on, so the old limits stop the axes early. Go back to the Home step.")
         try:
             wiz["ends"][axis] = _fresh_idle_mpos()
         except ValueError as exc:
@@ -336,6 +344,8 @@ def create_app(
             if not confirmed:
                 return fail("This writes a GRBL setting to EEPROM. Confirm first.", 428)
         reply = ctrl.command(line, timeout=30)
+        if reply.ok and re.match(r"^\$\d+=", upper):
+            ctrl.read_settings()  # keep the app's copy in step (soft limits, travel, homing)
         return jsonify({"ok": reply.ok, "lines": reply.lines, "error": reply.text if not reply.ok else ""})
 
     # ------------------------------------------------------------------ GRBL settings

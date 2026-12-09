@@ -565,13 +565,22 @@ $("wzHomingOn").onclick = () => run(async () => {
   if (!await confirmDlg("Turn homing on?", "<p>Writes <b>$22=1</b> to the Uno's EEPROM. From now on GRBL starts locked until it has homed.</p>", "Turn on")) return;
   await api("POST", "/api/grbl/setting", { key: 22, value: 1, confirm: true }); toast("Homing on"); await wzLoad();
 });
+async function wzSoftOff() {
+  if (!await confirmDlg("Turn soft limits off while measuring?", "<p>Writes <b>$20=0</b>. The old limits would stop the axes before the real ends. They are turned back on when you save.</p>", "Turn off")) return false;
+  await api("POST", "/api/wizard/softlimits_off", { confirm: true });
+  return true;
+}
 $("wzHome").onclick = () => run(async () => {
-  if (Number(WZ.d.current[20]) === 1) {
-    if (!await confirmDlg("Turn soft limits off while measuring?", "<p>Writes <b>$20=0</b>. The old limits could stop the axes before the real ends. They are turned back on when you save.</p>", "Turn off")) return;
-    await api("POST", "/api/wizard/softlimits_off", { confirm: true });
-  }
+  if (Number(WZ.d.current[20]) === 1 && !await wzSoftOff()) return;
   toast("Homing… Z first, then X and Y");
-  WZ.d = (await api("POST", "/api/wizard/home")).wizard; toast("Homed"); wzRender();
+  let r = await fetch("/api/wizard/home", { method: "POST" }).then((x) => x.json());
+  if (!r.ok && r.soft_limits_on) {  // the app's copy of $20 was out of date
+    if (!await wzSoftOff()) return;
+    toast("Homing… Z first, then X and Y");
+    r = await fetch("/api/wizard/home", { method: "POST" }).then((x) => x.json());
+  }
+  if (!r.ok) throw new Error(r.error || "Homing failed");
+  WZ.d = r.wizard; toast("Homed"); wzRender();
 });
 $("wzMark").onclick = () => run(async () => {
   const a = WZ_AXIS[WZ.s].a;
