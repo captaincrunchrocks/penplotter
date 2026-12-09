@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from .. import __version__, config
+from ..config import MACHINE_Z
 from ..grbl.controller import RT_HOLD, RT_RESET, RT_RESUME, RT_STATUS, Controller, GrblError
 from ..grbl.messages import SETTING_NAMES
 from ..grbl.status import parse_settings_file
@@ -188,6 +189,112 @@ def create_app(
         reply = ctrl.command("G10L20P1Z0")
         return ok(note="Pen-down height stored: Z0 = pen touching the paper.") if reply.ok else fail(reply.text)
 
+    # ------------------------------------------------------------------ setup wizard
+    wiz: dict = {"home": None, "home_count": -1, "ends": {}, "saved": False}
+
+    def _wiz_state() -> dict:
+        from ..wizard import compute_limits
+
+        g = ctrl.grbl_settings
+        home_ok = wiz["home"] is not None and ctrl.homed and ctrl.home_count == wiz["home_count"]
+        calc = compute_limits(wiz["home"] if home_ok else None, wiz["ends"], float(g.get(27, 1.0)))
+        current = {k: g.get(k) for k in (20, 22, 27, 130, 131, 132)}
+        return {"home": wiz["home"] if home_ok else None, "ends": wiz["ends"], "saved": wiz["saved"],
+                "current": current, **calc}
+
+    def _fresh_idle_mpos():
+        if not ctrl.connected:
+            raise ValueError("Connect first.")
+        if not ctrl.wait_status(lambda s: True, 1.0) or ctrl.state != "Idle" or ctrl.mpos is None:
+            raise ValueError("Wait until the machine has stopped (state Idle), then try again.")
+        return [round(v, 3) for v in ctrl.mpos]
+
+    @app.get("/api/wizard")
+    def api_wizard():
+        return ok(wizard=_wiz_state())
+
+    @app.post("/api/wizard/reset")
+    def api_wizard_reset():
+        wiz.update(home=None, home_count=-1, ends={}, saved=False)
+        return ok(wizard=_wiz_state())
+
+    @app.post("/api/wizard/softlimits_off")
+    def api_wizard_softlimits_off():
+        if not body().get("confirm"):
+            return fail("Confirmation required", 428)
+        if int(ctrl.grbl_settings.get(20, 0)) == 1:
+            reply = ctrl.command("$20=0")
+            ctrl.read_settings()
+            if not reply.ok:
+                return fail(reply.text)
+        return ok(wizard=_wiz_state())
+
+    @app.post("/api/wizard/home")
+    def api_wizard_home():
+        if not ctrl.homing_enabled:
+            return fail("Homing is off ($22=0). Turn it on first (step 1).")
+        reply = ctrl.home()
+        if not reply.ok:
+            return fail(reply.text)
+        try:
+            wiz["home"] = _fresh_idle_mpos()
+        except ValueError as exc:
+            return fail(str(exc))
+        wiz["home_count"] = ctrl.home_count
+        wiz["ends"] = {}
+        return ok(wizard=_wiz_state())
+
+    @app.post("/api/wizard/mark")
+    def api_wizard_mark():
+        axis = str(body().get("axis", "")).upper()
+        if axis not in ("X", "Y", "Z"):
+            return fail("axis must be X, Y or Z")
+        if wiz["home"] is None or not ctrl.homed or ctrl.home_count != wiz["home_count"]:
+            return fail("The machine was not homed by the wizard (or lost its position). Do the Home step again.")
+        try:
+            wiz["ends"][axis] = _fresh_idle_mpos()
+        except ValueError as exc:
+            return fail(str(exc))
+        return ok(wizard=_wiz_state())
+
+    @app.post("/api/wizard/save")
+    def api_wizard_save():
+        if not body().get("confirm"):
+            return fail("Confirmation required", 428)
+        st = _wiz_state()
+        if st["problems"]:
+            return fail(" ".join(st["problems"]))
+        for key, value in sorted(st["settings"].items()):
+            reply = ctrl.command(f"${key}={value}")
+            if not reply.ok:
+                ctrl.read_settings()
+                return fail(f"Writing ${key} failed: {reply.text}")
+        reply = ctrl.command("$20=1")
+        ctrl.read_settings()
+        if not reply.ok:
+            return fail(f"Limits saved, but turning soft limits on failed: {reply.text}")
+        ctrl.homed = False  # X's machine position depends on $130: GRBL must home again
+        wiz.update(saved=True, ends={}, home=None, home_count=-1)
+        return ok(wizard=_wiz_state(), settings={f"${k}": v for k, v in st["settings"].items()},
+                  note="Saved to the Uno. Home again so the new limits apply.")
+
+    @app.post("/api/wizard/penheight")
+    def api_wizard_penheight():
+        from ..wizard import pen_room
+
+        if not body().get("confirm"):
+            return fail("Confirmation required", 428)
+        try:
+            mpos = _fresh_idle_mpos()
+        except ValueError as exc:
+            return fail(str(exc))
+        reply = ctrl.command("G10L20P1Z0")
+        if not reply.ok:
+            return fail(reply.text)
+        room = pen_room(mpos[2], float(ctrl.grbl_settings.get(132, MACHINE_Z)), settings.pen_up_z,
+                        settings.pen_down_z)
+        return ok(room=room, note="Pen-down height stored: Z0 = pen touching the paper.")
+
     @app.post("/api/origin/go")
     def api_origin_go():
         r1 = ctrl.command(f"G90G21G0Z{settings.pen_up_z:.3f}")
@@ -360,7 +467,7 @@ def create_app(
                 letter_spacing=float(b.get("letter_spacing", 0)), align=str(b.get("align", "left")),
                 wrap=b.get("wrap", True) in (True, "true", "1", 1, "on"),
             )
-            res = make_text_svg(t, PlotOptions.from_dict(b), settings, uploads)
+            res = make_text_svg(t, PlotOptions.from_dict(b), settings, uploads, ctrl.grbl_settings)
         except (TypeError, ValueError) as exc:
             return fail(str(exc))
         return ok(**res)

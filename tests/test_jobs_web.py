@@ -106,5 +106,5 @@ def test_envelope_is_advisory_without_homing(client):
     c, ctrl, files = client
     c.post("/api/connect", json={"port": "SIM"})
     shutil.copy(files / "first_plot_star.svg", config.data_dir() / "uploads" / "star.svg")
-    r = c.post("/api/prepare", json={"file": "star.svg"}).json
+    r = c.post("/api/prepare", json={"file": "star.svg", "page": "a6_landscape"}).json
     assert r["envelope"]["checked"] is False and r["envelope"]["advisory"]

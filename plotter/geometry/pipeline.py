@@ -35,19 +35,29 @@ class PageSpec:
     extra_rotation: int = 0
 
 
-def page_spec(name: str, custom_w: float = 0.0, custom_h: float = 0.0) -> PageSpec:
+def machine_size(grbl: dict[int, float] | None) -> tuple[float, float]:
+    """Drawing area (X, Y) from GRBL's $130/$131 when known, else the defaults."""
+    g = grbl or {}
+    return (float(g.get(130, MACHINE_W)), float(g.get(131, MACHINE_H)))
+
+
+def page_spec(name: str, custom_w: float = 0.0, custom_h: float = 0.0,
+              machine: tuple[float, float] | None = None) -> PageSpec:
+    mw, mh = machine or (MACHINE_W, MACHINE_H)
     if name == "custom":
         if custom_w <= 0 or custom_h <= 0:
             raise ValueError("Custom page needs a width and height in mm")
         w, h, r = custom_w, custom_h, 0
+    elif name == "full":
+        w, h, r = mw, mh, 0
     elif name in PAGES:
         w, h, r = PAGES[name]
     else:
         raise ValueError(f"Unknown page {name!r}")
-    if w > MACHINE_W + 1e-9 or h > MACHINE_H + 1e-9:
+    if w > mw + 1e-9 or h > mh + 1e-9:
         raise ValueError(
             f"Page {w:g} x {h:g} mm (width along X x depth along Y) is larger than the drawing area "
-            f"{MACHINE_W:g} x {MACHINE_H:g} mm."
+            f"{mw:g} x {mh:g} mm."
         )
     return PageSpec(w, h, r)
 

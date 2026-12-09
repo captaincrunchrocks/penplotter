@@ -130,6 +130,7 @@ class Controller:
         self.last_error: str = ""
         self.banner = ""
         self.grbl_settings: dict[int, float] = {}
+        self.home_count = 0  # bumped on every successful $H (the setup wizard checks it)
         self.job: Job | None = None
         self.max_inflight_seen = 0
 
@@ -557,6 +558,7 @@ class Controller:
         reply = self.command("$H", timeout=120.0)
         if reply.ok:
             self.homed = True
+            self.home_count += 1
             self._log("info", "Homing complete.")
         return reply
 

@@ -39,6 +39,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
   if (b.dataset.tab === "settings") { loadConfig(); run(pollUpdate); if (S.state && S.state.connected) loadGrbl(); }
   if (b.dataset.tab === "plot") { loadFiles(); drawPreview(); }
+  if (b.dataset.tab === "setup") run(wzEnter);
 });
 
 // ------------------------------------------------------------------ live state (SSE)
@@ -78,6 +79,9 @@ function render(st) {
   renderPen(st, w[2]);
   ["X", "Y", "Z"].forEach((a) => $("sw" + a).classList.toggle("on", (st.pins || "").includes(a)));
   $("homedTxt").textContent = st.homing_enabled ? (st.homed ? "yes" : "NO") : "homing off ($22=0)";
+  const m = st.mpos || [null, null, null];
+  $("wzMx").textContent = fmt(m[0], 2); $("wzMy").textContent = fmt(m[1], 2); $("wzMz").textContent = fmt(m[2], 2);
+  if ($("tab-setup").classList.contains("active")) wzRender();
 
   const j = st.job;
   const active = j && (j.state === "running" || j.state === "paused");
@@ -117,11 +121,12 @@ $("disconnectBtn").onclick = () => run(() => api("POST", "/api/disconnect"));
 $("stopBtn").onclick = () => run(async () => { const r = await api("POST", "/api/stop"); toast(r.summary); });
 
 // ------------------------------------------------------------------ move
-$("steps").onclick = (e) => {
+document.querySelectorAll("#steps, .wzsteps-mm").forEach((box) => box.onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
   S.step = parseFloat(b.dataset.step);
-  document.querySelectorAll("#steps button").forEach((x) => x.classList.toggle("active", x === b));
-};
+  document.querySelectorAll("#steps button, .wzsteps-mm button").forEach((x) =>
+    x.classList.toggle("active", parseFloat(x.dataset.step) === S.step));
+});
 function jog(dir) {
   const d = { x: 0, y: 0, z: 0 }; d[dir[0]] = dir[1] === "+" ? S.step : -S.step;
   if (dir[0] === "z") d.z = Math.min(Math.abs(d.z), 32) * Math.sign(d.z);
@@ -130,7 +135,7 @@ function jog(dir) {
 document.querySelectorAll("[data-jog]").forEach((b) => b.onclick = () => jog(b.dataset.jog));
 $("jogCancel").onclick = () => run(() => api("POST", "/api/jog/cancel"));
 document.addEventListener("keydown", (e) => {
-  if (!$("tab-move").classList.contains("active")) return;
+  if (!$("tab-move").classList.contains("active") && !$("tab-setup").classList.contains("active")) return;
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
   const map = { ArrowRight: "x+", ArrowLeft: "x-", ArrowUp: "y+", ArrowDown: "y-", PageUp: "z+", PageDown: "z-" };
   if (map[e.key]) { e.preventDefault(); if (!e.repeat) jog(map[e.key]); }
@@ -472,3 +477,134 @@ window.addEventListener("beforeunload", (e) => {
     run(async () => { await api("POST", "/api/update/check"); await pollUpdate(); });
   }
 })();
+
+// ------------------------------------------------------------------ setup wizard
+const WZ = { s: 0, d: null, touched: false, origin: false, room: null };
+const WZ_AXIS = {
+  2: { a: "X", title: "3 · X end (gantry)", btn: "Record X end",
+    text: "Jog the gantry <b>RIGHT</b> (▶) until it is about <b>2 mm</b> from the right end. Use 10 mm steps, then 1 mm near the end. Don't let it touch the frame." },
+  3: { a: "Y", title: "4 · Y end (head)", btn: "Record Y end",
+    text: "Jog the head <b>towards you</b> (▼ front) until it is about <b>2 mm</b> from the front end of the gantry." },
+  4: { a: "Z", title: "5 · Z end (pen slide)", btn: "Record Z end",
+    text: "Jog the pen slide <b>DOWN</b> (Z▼) until it is about <b>2 mm</b> above its lowest point. Use 1 mm steps near the bottom." },
+};
+async function wzEnter() {
+  S.cfg = await (await fetch("/api/config")).json();
+  $("wzPenUp").value = S.cfg.pen_up_z; $("wzPenDown").value = Math.abs(S.cfg.pen_down_z);
+  await wzLoad();
+}
+async function wzLoad() { WZ.d = (await api("GET", "/api/wizard")).wizard; wzRender(); }
+function wzDone(s) {
+  const d = WZ.d, st = S.state || {};
+  if (!d) return false;
+  if (s === 0) return !!(st.connected && st.homing_enabled);
+  if (s === 1) return !!d.home || d.saved;
+  if (s >= 2 && s <= 4) return !!d.ends[WZ_AXIS[s].a] || d.saved;
+  if (s === 5) return d.saved && !!st.homed;
+  if (s === 6) return WZ.touched;
+  if (s === 7) return WZ.origin;
+  return false;
+}
+function wzHintFor(s) {
+  const st = S.state || {};
+  if (!st.connected) return "Connect first.";
+  if (s === 0 && !st.homing_enabled) return "Turn homing on first.";
+  if (s === 1) return "Click Home.";
+  if (s >= 2 && s <= 4) return `Jog to the end, then click "${WZ_AXIS[s].btn}".`;
+  if (s === 5) return WZ.d && WZ.d.saved ? "Click Home again." : "Save the limits first.";
+  return "";
+}
+function wzRender() {
+  const d = WZ.d; if (!d) return;
+  const st = S.state || {}, s = WZ.s;
+  document.querySelectorAll("#wzList li").forEach((li) => {
+    const n = +li.dataset.s; li.classList.toggle("cur", n === s); li.classList.toggle("done", n !== s && wzDone(n));
+  });
+  document.querySelectorAll(".wzpanel").forEach((p) => p.classList.toggle("cur", p.dataset.s.split(",").map(Number).includes(s)));
+  $("wzHomingOff").classList.toggle("hidden", !(st.connected && !st.homing_enabled));
+  $("wzSoftNote").classList.toggle("hidden", Number(d.current[20]) !== 1);
+  $("wzHomeRec").textContent = d.home ? `Homed. Machine position: X ${fmt(d.home[0], 2)}  Y ${fmt(d.home[1], 2)}  Z ${fmt(d.home[2], 2)}` : "";
+  const ax = WZ_AXIS[s];
+  if (ax) {
+    $("wzAxisTitle").textContent = ax.title; $("wzAxisText").innerHTML = ax.text; $("wzMark").textContent = ax.btn;
+    const e = d.ends[ax.a];
+    $("wzAxisRec").textContent = e ? `Recorded: moved ${fmt(d.travel[ax.a], 1)} mm from home` : "";
+    $("wzMark").disabled = !d.home;
+  }
+  if (s === 5) {
+    const rows = ["X", "Y", "Z"].map((a, i) => {
+      const k = 130 + i, nv = d.settings[k] ?? d.settings[String(k)];
+      return `<tr><td>${a}</td><td>${d.travel[a] !== undefined ? fmt(d.travel[a], 1) : "—"}</td>
+        <td><b>${nv !== undefined ? nv : "—"}</b></td><td>${d.current[k] ?? "—"}</td></tr>`;
+    }).join("");
+    $("wzTable").innerHTML = `<tr><th>Axis</th><th>Measured mm</th><th>New $13x</th><th>Now on the Uno</th></tr>${rows}`;
+    const probs = d.saved ? [] : d.problems;
+    $("wzProblems").textContent = probs.join(" "); $("wzProblems").classList.toggle("hidden", !probs.length);
+    $("wzSave").disabled = d.saved || probs.length > 0;
+    $("wzRehome").classList.toggle("hidden", !(d.saved && !st.homed));
+  }
+  $("wzPenTestDown").disabled = !WZ.touched; $("wzPenTestUp").disabled = !WZ.touched;
+  if (s === 8) {
+    const c = d.current;
+    $("wzSummary").innerHTML = `Travel on the Uno: X <b>${c[130] ?? "—"}</b> · Y <b>${c[131] ?? "—"}</b> · Z <b>${c[132] ?? "—"}</b> mm,
+      soft limits <b>${Number(c[20]) === 1 ? "on" : "off"}</b>.<br>Pen-up <b>${S.cfg.pen_up_z}</b> mm, pen-down <b>${S.cfg.pen_down_z}</b> mm.
+      ${WZ.origin ? "<br>Page origin set." : ""}`;
+  }
+  const required = s <= 5;
+  $("wzNext").disabled = s >= 8 || (required && !wzDone(s));
+  $("wzNext").textContent = !required && !wzDone(s) && s < 8 ? "Skip" : "Next";
+  $("wzBack").disabled = s === 0;
+  $("wzHint").textContent = required && !wzDone(s) ? wzHintFor(s) : "";
+}
+function wzGo(s) { WZ.s = Math.max(0, Math.min(8, s)); wzRender(); }
+$("wzNext").onclick = () => wzGo(WZ.s + 1);
+$("wzBack").onclick = () => wzGo(WZ.s - 1);
+$("wzList").onclick = (e) => { const li = e.target.closest("li"); if (li) wzGo(+li.dataset.s); };
+document.querySelectorAll(".wzCancel").forEach((b) => b.onclick = () => run(() => api("POST", "/api/jog/cancel")));
+$("wzHomingOn").onclick = () => run(async () => {
+  if (!await confirmDlg("Turn homing on?", "<p>Writes <b>$22=1</b> to the Uno's EEPROM. From now on GRBL starts locked until it has homed.</p>", "Turn on")) return;
+  await api("POST", "/api/grbl/setting", { key: 22, value: 1, confirm: true }); toast("Homing on"); await wzLoad();
+});
+$("wzHome").onclick = () => run(async () => {
+  if (Number(WZ.d.current[20]) === 1) {
+    if (!await confirmDlg("Turn soft limits off while measuring?", "<p>Writes <b>$20=0</b>. The old limits could stop the axes before the real ends. They are turned back on when you save.</p>", "Turn off")) return;
+    await api("POST", "/api/wizard/softlimits_off", { confirm: true });
+  }
+  toast("Homing… Z first, then X and Y");
+  WZ.d = (await api("POST", "/api/wizard/home")).wizard; toast("Homed"); wzRender();
+});
+$("wzMark").onclick = () => run(async () => {
+  const a = WZ_AXIS[WZ.s].a;
+  WZ.d = (await api("POST", "/api/wizard/mark", { axis: a })).wizard; toast(`${a} end recorded`); wzRender();
+});
+$("wzSave").onclick = () => run(async () => {
+  const v = WZ.d.settings, g = (k) => v[k] ?? v[String(k)];
+  if (!await confirmDlg("Save the limits to the Uno?", `<p>Writes to EEPROM:<br><b>$130=${g(130)}</b> (X) · <b>$131=${g(131)}</b> (Y) · <b>$132=${g(132)}</b> (Z)<br>and <b>$20=1</b> (soft limits on).</p><p>Then home again.</p>`, "Save")) return;
+  const r = await api("POST", "/api/wizard/save", { confirm: true });
+  WZ.d = r.wizard; toast(r.note); wzRender();
+});
+$("wzRehome").onclick = () => run(async () => { toast("Homing… Z first, then X and Y"); await api("POST", "/api/home"); toast("Homed with the new limits"); await wzLoad(); });
+$("wzTouch").onclick = () => run(async () => {
+  if (!await confirmDlg("Store the pen-down height?", "<p>The pen tip must <b>just touch</b> the paper. This stores Z0 (G54) in the Uno's EEPROM.</p>", "Store")) return;
+  const r = await api("POST", "/api/wizard/penheight", { confirm: true });
+  WZ.touched = true; WZ.room = r.room;
+  const el = $("wzPenRec");
+  el.innerHTML = `Stored. Room above the paper ${fmt(r.room.above, 1)} mm, below ${fmt(r.room.below, 1)} mm.` +
+    r.room.warnings.map((w) => `<div class="wzwarn">${esc(w)}</div>`).join("");
+  toast(r.note); wzRender();
+});
+$("wzPenSave").onclick = () => run(async () => {
+  const up = parseFloat($("wzPenUp").value), depth = parseFloat($("wzPenDown").value);
+  if (!(up > 0) || !(depth > 0)) throw new Error("Enter both values");
+  if (WZ.room && up > WZ.room.above - 0.5) throw new Error(`Pen-up ${up} mm doesn't fit: only ${fmt(WZ.room.above, 1)} mm of room above the paper.`);
+  const r = await api("POST", "/api/config", { pen_up_z: up, pen_down_z: -depth });
+  S.cfg = r.config; $("wzPenUp").value = S.cfg.pen_up_z; $("wzPenDown").value = Math.abs(S.cfg.pen_down_z);
+  toast(r.notes && r.notes.length ? "Saved (adjusted: " + r.notes.join("; ") + ")" : "Pen settings saved");
+});
+$("wzPenTestDown").onclick = () => run(() => api("POST", "/api/pen/down"));
+$("wzPenTestUp").onclick = () => run(() => api("POST", "/api/pen/up"));
+$("wzPenUpBtn").onclick = () => run(() => api("POST", "/api/pen/up"));
+$("wzOrigin").onclick = () => run(async () => {
+  if (!await confirmDlg("Set page origin here?", "<p>The pen tip must be over the <b>front-left corner</b> of the paper. This stores X0 Y0 (G54) in the Uno's EEPROM.</p>", "Set origin")) return;
+  const r = await api("POST", "/api/origin/set"); WZ.origin = true; $("wzOriginRec").textContent = "Page origin set."; toast(r.note); wzRender();
+});

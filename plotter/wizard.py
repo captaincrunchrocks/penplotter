@@ -1,0 +1,63 @@
+"""Setup wizard maths: measured travel -> $130/$131/$132, and pen-height room checks.
+
+How the travel is measured: home, then jog each axis to (just before) its far end and record the
+machine position. GRBL puts machine positions in [-max_travel, 0] after homing, with the homed
+axis sitting `pull-off` ($27) inside its switch end. So the distance moved from the homed position
+to the far end, plus the pull-off, is the max travel that lets GRBL reach exactly that far end.
+"""
+
+from __future__ import annotations
+
+import math
+
+AXES = "XYZ"
+KEYS = {"X": 130, "Y": 131, "Z": 132}
+# Sanity range per axis (mm). Outside it the measurement is almost certainly a mistake.
+MIN_TRAVEL = {"X": 50.0, "Y": 50.0, "Z": 5.0}
+MAX_TRAVEL = {"X": 600.0, "Y": 600.0, "Z": 100.0}
+
+
+def compute_limits(home: list[float] | None, ends: dict[str, list[float]], pull_off: float) -> dict:
+    """Return {"travel": {axis: mm moved}, "settings": {130: v, ...}, "problems": [...]}."""
+    travel: dict[str, float] = {}
+    values: dict[int, int] = {}
+    problems: list[str] = []
+    if home is None:
+        return {"travel": travel, "settings": values, "problems": ["Home first."]}
+    for i, axis in enumerate(AXES):
+        end = ends.get(axis)
+        if end is None:
+            problems.append(f"{axis} end not recorded yet.")
+            continue
+        moved = abs(end[i] - home[i])
+        travel[axis] = round(moved, 2)
+        if moved < MIN_TRAVEL[axis]:
+            problems.append(f"{axis} moved only {moved:.1f} mm from home: jog all the way to the far end first.")
+            continue
+        if moved > MAX_TRAVEL[axis]:
+            problems.append(f"{axis} moved {moved:.1f} mm, more than this machine can have. Home again and re-measure.")
+            continue
+        values[KEYS[axis]] = int(math.floor(moved + max(pull_off, 0.0)))
+    return {"travel": travel, "settings": values, "problems": problems}
+
+
+def pen_room(mpos_z: float, z_travel: float, pen_up_z: float, pen_down_z: float) -> dict:
+    """Room above/below the touch point; warnings if pen-up or pen-down can't be reached.
+
+    mpos_z: machine Z with the tip touching the paper (0 = top switch, -z_travel = lowest point).
+    """
+    above = -mpos_z
+    below = mpos_z + z_travel
+    warnings = []
+    if pen_up_z > above - 0.5:
+        warnings.append(
+            f"Pen-up ({pen_up_z:g} mm) needs more room than there is above the paper ({above:.1f} mm). "
+            f"The pen sticks out too far: slide it up in the holder by about {pen_up_z - above + 1:.0f} mm "
+            "and set the height again, or lower the pen-up height."
+        )
+    if -pen_down_z > below - 0.2:
+        warnings.append(
+            f"Only {below:.1f} mm of Z travel left below the paper. The pen sticks out too little: "
+            "slide it down in the holder and set the height again."
+        )
+    return {"above": round(above, 2), "below": round(below, 2), "warnings": warnings}

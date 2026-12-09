@@ -18,6 +18,7 @@ from .geometry.pipeline import (
     PageSpec,
     envelope_problems,
     join_strokes,
+    machine_size,
     order_strokes,
     out_of_page,
     page_spec,
@@ -99,14 +100,15 @@ def _round_polys(polys, digits: int = 2, max_points: int = 150_000) -> list[list
     return out
 
 
-def make_text_svg(text_opts, opts: PlotOptions, s: Settings, out_dir: Path) -> dict:
+def make_text_svg(text_opts, opts: PlotOptions, s: Settings, out_dir: Path,
+                  grbl: dict[int, float] | None = None) -> dict:
     """Typed text -> an SVG file the size of the page, ready for prepare_svg with 'Actual size'.
 
     The text is laid out inside the margins; long lines wrap at the margin.
     """
     from .geometry.text import layout, to_svg
 
-    page = page_spec(opts.page, opts.custom_w, opts.custom_h)
+    page = page_spec(opts.page, opts.custom_w, opts.custom_h, machine_size(grbl))
     turned = (opts.rotation + page.extra_rotation) % 180 == 90  # art is laid out before turning
     art_w, art_h = (page.height, page.width) if turned else (page.width, page.height)
     margin = s.margin if opts.margin is None else opts.margin
@@ -123,7 +125,7 @@ def make_text_svg(text_opts, opts: PlotOptions, s: Settings, out_dir: Path) -> d
 
 
 def prepare_svg(path: Path, opts: PlotOptions, s: Settings, grbl: dict[int, float], out_dir: Path) -> Prepared:
-    page: PageSpec = page_spec(opts.page, opts.custom_w, opts.custom_h)
+    page: PageSpec = page_spec(opts.page, opts.custom_w, opts.custom_h, machine_size(grbl))
     art = load_svg(path, s.tolerance)
     warnings = list(art.warnings)
     margin = s.margin if opts.margin is None else opts.margin
