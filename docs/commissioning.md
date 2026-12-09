@@ -13,6 +13,8 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ## Axis layout (from the machine photos, 9 Dec 2026)
 
+Switch positions diagram: [limit_switches.svg](limit_switches.svg)
+
 Stand at the front: the side with the electronics and the Y motor.
 
 | Axis | What moves | Motors → shield socket | Travel (frame labels, TODO(owner): measure) | Switch |

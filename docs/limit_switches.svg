@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" font-family="Segoe UI, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d22"/>
+    </marker>
+  </defs>
+  <rect width="960" height="720" fill="#fff"/>
+  <text x="20" y="32" font-size="22" font-weight="bold">A5 plotter: limit switch positions (top view)</text>
+  <text x="20" y="54" fill="#555">Red arrow = direction the axis moves when homing. Switch must click 1–2 mm before the hard stop.</text>
+
+  <!-- BACK label -->
+  <text x="330" y="88" font-weight="bold" fill="#555">BACK</text>
+
+  <!-- frame -->
+  <rect x="80" y="100" width="560" height="500" fill="#f4f6f8" stroke="#333" stroke-width="2"/>
+  <!-- left extrusion with X motors -->
+  <rect x="80" y="100" width="26" height="500" fill="#444"/>
+  <rect x="62" y="104" width="50" height="50" fill="#222"/><text x="66" y="134" fill="#fff" font-size="12">X-back</text>
+  <rect x="62" y="546" width="50" height="50" fill="#222"/><text x="64" y="576" fill="#fff" font-size="12">X-front</text>
+  <text x="120" y="170" font-size="11" fill="#333">→ X socket</text>
+  <text x="62" y="612" font-size="11" fill="#333">→ A socket</text>
+
+  <!-- back and front rails -->
+  <rect x="106" y="128" width="534" height="8" fill="#999"/>
+  <rect x="106" y="566" width="534" height="8" fill="#999"/>
+
+  <!-- gantry -->
+  <rect x="330" y="112" width="60" height="36" fill="#555"/>
+  <rect x="330" y="552" width="60" height="44" fill="#555"/>
+  <rect x="356" y="148" width="8" height="404" fill="#999"/>
+  <rect x="338" y="600" width="44" height="34" fill="#222"/><text x="345" y="622" fill="#fff" font-size="12">Y mot</text>
+  <text x="396" y="628" font-size="11">→ Y socket</text>
+  <text x="400" y="360" font-size="13" fill="#333" transform="rotate(90 400 360)">GANTRY (moves = X)</text>
+
+  <!-- head -->
+  <rect x="326" y="300" width="68" height="70" rx="4" fill="#777"/>
+  <text x="334" y="330" fill="#fff" font-size="12">HEAD</text>
+  <text x="334" y="348" fill="#fff" font-size="12">(Y) + Z</text>
+
+  <!-- X switch: left end of front rail -->
+  <rect x="110" y="548" width="22" height="16" fill="#e8a000" stroke="#000"/>
+  <text x="140" y="470" font-weight="bold" fill="#b07000">X switch</text>
+  <text x="140" y="486" font-size="12">left end, front rail; the gantry's</text>
+  <text x="140" y="501" font-size="12">front carriage presses it</text>
+  <line x1="320" y1="540" x2="150" y2="540" stroke="#d22" stroke-width="3" marker-end="url(#ar)"/>
+  <text x="196" y="530" fill="#d22" font-size="12">X homes LEFT</text>
+
+  <!-- Y switch: back end of gantry -->
+  <rect x="368" y="150" width="22" height="16" fill="#e8a000" stroke="#000"/>
+  <text x="430" y="164" font-weight="bold" fill="#b07000">Y switch</text>
+  <text x="430" y="180" font-size="12">back end of the gantry,</text>
+  <text x="430" y="195" font-size="12">the head presses it</text>
+  <line x1="410" y1="296" x2="410" y2="200" stroke="#d22" stroke-width="3" marker-end="url(#ar)"/>
+  <text x="418" y="260" fill="#d22" font-size="12">Y homes BACK</text>
+
+  <!-- FRONT label + electronics -->
+  <text x="320" y="666" font-weight="bold" fill="#555">FRONT (you stand here)</text>
+  <rect x="80" y="640" width="150" height="50" fill="#c33" rx="4"/>
+  <text x="92" y="670" fill="#fff" font-size="12">Uno + CNC shield</text>
+
+  <!-- Z side view inset -->
+  <rect x="680" y="100" width="260" height="300" fill="#fafafa" stroke="#999"/>
+  <text x="692" y="124" font-weight="bold">Z: side view of the head</text>
+  <rect x="770" y="150" width="20" height="220" fill="#bbb"/>
+  <rect x="790" y="210" width="50" height="80" fill="#777"/>
+  <text x="796" y="250" fill="#fff" font-size="12">slide</text>
+  <line x1="815" y1="290" x2="815" y2="340" stroke="#111" stroke-width="4"/>
+  <text x="824" y="330" font-size="12">pen</text>
+  <rect x="794" y="152" width="22" height="16" fill="#e8a000" stroke="#000"/>
+  <text x="824" y="166" font-weight="bold" fill="#b07000">Z switch</text>
+  <text x="824" y="182" font-size="12">top of the slide</text>
+  <line x1="860" y1="260" x2="860" y2="196" stroke="#d22" stroke-width="3" marker-end="url(#ar)"/>
+  <text x="866" y="236" fill="#d22" font-size="12">Z homes UP</text>
+  <line x1="700" y1="370" x2="920" y2="370" stroke="#333"/><text x="700" y="388" font-size="12">paper / bed</text>
+
+  <!-- wiring table -->
+  <rect x="680" y="420" width="260" height="190" fill="#fafafa" stroke="#999"/>
+  <text x="692" y="444" font-weight="bold">Wiring (COM → GND, NO → signal)</text>
+  <text x="692" y="470">X switch → <tspan font-weight="bold">X−</tspan> pins (D9)</text>
+  <text x="692" y="494">Y switch → <tspan font-weight="bold">Y−</tspan> pins (D10)</text>
+  <text x="692" y="518">Z switch → <tspan font-weight="bold">SpnEn</tspan> pins (D12)</text>
+  <text x="692" y="546" font-size="12">Not NC. Not the Z+/Z− pins.</text>
+  <text x="692" y="566" font-size="12">Homing order: Z up first,</text>
+  <text x="692" y="582" font-size="12">then X left + Y back together.</text>
+  <text x="692" y="600" font-size="12">$23=1 matches this layout.</text>
+</svg>
