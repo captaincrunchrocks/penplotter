@@ -125,7 +125,7 @@ $("steps").onclick = (e) => {
 function jog(dir) {
   const d = { x: 0, y: 0, z: 0 }; d[dir[0]] = dir[1] === "+" ? S.step : -S.step;
   if (dir[0] === "z") d.z = Math.min(Math.abs(d.z), 32) * Math.sign(d.z);
-  return run(() => api("POST", "/api/jog", d));
+  return run(async () => { const r = await api("POST", "/api/jog", d); if (r && r.note) toast(r.note); });
 }
 document.querySelectorAll("[data-jog]").forEach((b) => b.onclick = () => jog(b.dataset.jog));
 $("jogCancel").onclick = () => run(() => api("POST", "/api/jog/cancel"));

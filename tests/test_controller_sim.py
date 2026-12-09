@@ -119,8 +119,22 @@ def test_soft_limit_rejects_jog(sim, ctrl):
         ctrl.command(line)
     ctrl.read_settings()
     ctrl.home()
-    reply = ctrl.jog(dy=50, feed=1000)  # Y homes at the back (-1): +50 is past 0
+    reply = ctrl.jog(dy=50, feed=1000, clamp=False)  # Y homes at the back (-1): +50 is past 0
     assert reply.error == 15
+
+
+def test_jog_past_soft_limit_stops_at_the_limit(sim, ctrl):
+    sim.speed = 50.0
+    for line in ("$22=1", "$20=1", "$23=1", "$130=220", "$131=330", "$132=32"):
+        ctrl.command(line)
+    ctrl.read_settings()
+    ctrl.home()
+    reply = ctrl.jog(dy=50, feed=1000)  # clamped: moves the last 1 mm to the limit
+    assert reply.ok and "limit" in reply.text
+    assert ctrl.wait_status(lambda s: s.state == "Idle" and s.mpos and s.mpos[1] > -0.1, 5)
+    assert not ctrl.jog(dy=10, feed=1000).ok  # already there: refused by the app, nothing sent
+    reply = ctrl.jog(dx=-10, feed=1000)  # X homed at the left (-219): -10 is past -220
+    assert reply.ok and "limit" in reply.text
 
 
 def test_connection_loss_fails_job(sim, ctrl):

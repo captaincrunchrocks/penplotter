@@ -142,11 +142,13 @@ def create_app(
     def api_jog():
         b = body()
         dx, dy, dz = (float(b.get(k, 0) or 0) for k in ("x", "y", "z"))
-        if abs(dx) > 250 or abs(dy) > 200 or abs(dz) > 32:
+        if abs(dx) > 400 or abs(dy) > 400 or abs(dz) > 32:
             return fail("Jog step too large")
         feed = float(b.get("feed") or (settings.jog_feed_z if dz and not (dx or dy) else settings.jog_feed))
         reply = ctrl.jog(dx, dy, dz, feed)
-        return ok() if reply.ok else fail(reply.text)
+        if not reply.ok:
+            return fail(reply.text)
+        return ok(note=reply.text) if reply.text else ok()
 
     @app.post("/api/jog/cancel")
     def api_jog_cancel():

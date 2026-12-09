@@ -90,6 +90,7 @@ The port you used is remembered in `C:\Users\<you>\.config\plotter\settings.json
 - **No auto-start.** Jobs never start on upload or on start-up. Start always asks first.
 - **Paper size.** The bed is about 220 mm wide (X, gantry) and 330 mm deep (Y, head), so **A5 portrait** is the default and the easy fit. A5 landscape (210 mm wide) only just fits. Any page wider or deeper than the drawing area is refused.
 - **Machine travel check.** Once homing is on (`$22=1`) and the machine is homed, a job that would leave the machine travel (`$130` × `$131` × `$132`, read from GRBL) is refused, and the message says which edge and by how much. With homing still off (bring-up) the check is advisory only, because machine coordinates are just wherever the gantry was at power-on: use **Frame page** first.
+- **Jogging near the ends.** Once homed with soft limits on (`$20=1`), a jog step that would go past the end is shortened so the axis stops at the limit (a message says so). GRBL itself would refuse the whole step and not move at all.
 - **Orientation.** The SVG's top ends up at the **back** of the paper, so drawings read correctly from the front (tested with `test_files/letter_F.svg`).
 
 ## 6. First plot checklist (after commissioning Stages 5–6)

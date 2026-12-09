@@ -560,11 +560,48 @@ class Controller:
             self._log("info", "Homing complete.")
         return reply
 
-    def jog(self, dx: float = 0.0, dy: float = 0.0, dz: float = 0.0, feed: float = 1000.0) -> Reply:
+    SOFT_LIMIT_MARGIN = 0.01  # mm kept inside GRBL's [-travel, 0] so a clamped jog is never refused
+
+    def clamp_jog(self, dx: float, dy: float, dz: float) -> tuple[tuple[float, float, float], list[str]]:
+        """Shorten a jog so it stops at the soft limit instead of being refused (error 15).
+
+        GRBL refuses the WHOLE jog when its target is past the travel, so a 10 mm step that would end
+        3 mm past the end does not move at all. Only applied when homed, soft limits on ($20=1),
+        travel known ($130-$132) and the machine is idle (while moving, MPos is not the jog's start).
+        """
+        g = self.grbl_settings
+        if not (self.homed and int(g.get(20, 0)) == 1 and all(k in g for k in (130, 131, 132))):
+            return (dx, dy, dz), []
+        # Use a fresh report: the cached one can be from before homing or the last jog.
+        if not self.wait_status(lambda s: True, 1.0) or self.state != "Idle" or self.mpos is None:
+            return (dx, dy, dz), []
+        out, notes, m = [], [], self.SOFT_LIMIT_MARGIN
+        for axis, d, pos, travel in zip("XYZ", (dx, dy, dz), self.mpos, (g[130], g[131], g[132]), strict=True):
+            lo, hi = -abs(travel) + m, -m
+            target = min(max(pos + d, lo), hi) if d else pos
+            nd = round(target - pos, 3) if d else 0.0
+            if d and (nd == 0 or (nd > 0) != (d > 0)):
+                nd = 0.0
+                notes.append(f"{axis} is already at its limit")
+            elif d and abs(nd - d) > 1e-3:
+                notes.append(f"{axis} stopped at its limit ({nd:+.2f} mm instead of {d:+g})")
+            out.append(nd)
+        return (out[0], out[1], out[2]), notes
+
+    def jog(self, dx: float = 0.0, dy: float = 0.0, dz: float = 0.0, feed: float = 1000.0,
+            clamp: bool = True) -> Reply:
+        notes: list[str] = []
+        if clamp:
+            (dx, dy, dz), notes = self.clamp_jog(dx, dy, dz)
         words = "".join(f"{a}{v:.3f}".rstrip("0").rstrip(".") for a, v in (("X", dx), ("Y", dy), ("Z", dz)) if v)
         if not words:
+            if notes:
+                return Reply(False, text="; ".join(notes) + ".")
             raise GrblError("Nothing to jog")
-        return self.command(f"$J=G91G21{words}F{feed:.0f}")
+        reply = self.command(f"$J=G91G21{words}F{feed:.0f}")
+        if notes and reply.ok:
+            reply.text = "; ".join(notes) + "."
+        return reply
 
     def jog_cancel(self) -> None:
         self.realtime(RT_JOG_CANCEL)
