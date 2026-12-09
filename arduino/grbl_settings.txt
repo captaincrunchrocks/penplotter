@@ -79,6 +79,8 @@ $122=300.000
 # TODO(owner): Z acceleration.
 
 # --- Max travel, mm ---
-$130=249.000
-$131=198.000
+# X = left-right (gantry, two motors), Y = front-back (head along the gantry).
+# TODO(owner): 220 / 330 are the frame labels, not measured. Measure (commissioning Stage 6) and record here.
+$130=220.000
+$131=330.000
 $132=32.000

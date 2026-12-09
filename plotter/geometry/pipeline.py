@@ -17,9 +17,10 @@ Point = tuple[float, float]
 Polyline = list[Point]
 
 # name: (width along X, height along Y, extra artwork rotation)
-# A5 only fits landscape on the bed. "A5 artwork rotated" = portrait artwork turned 90 degrees
-# on a landscape-placed sheet; the paper itself never goes portrait (brief 2.3).
+# The bed is deeper (Y) than it is wide (X), so A5 portrait is the natural fit.
+# "A5 artwork rotated" = portrait artwork turned 90 degrees on a landscape-placed sheet.
 PAGES: dict[str, tuple[float, float, int]] = {
+    "a5_portrait": (148.0, 210.0, 0),
     "a5_landscape": (210.0, 148.0, 0),
     "a5_rotated": (210.0, 148.0, 90),
     "a6_landscape": (148.0, 105.0, 0),
@@ -38,15 +39,16 @@ def page_spec(name: str, custom_w: float = 0.0, custom_h: float = 0.0) -> PageSp
     if name == "custom":
         if custom_w <= 0 or custom_h <= 0:
             raise ValueError("Custom page needs a width and height in mm")
-        if custom_w > MACHINE_W + 1e-9 or custom_h > MACHINE_H + 1e-9:
-            raise ValueError(
-                f"Custom page {custom_w:g} x {custom_h:g} mm is larger than the drawing area "
-                f"{MACHINE_W:g} x {MACHINE_H:g} mm (A5 portrait does not fit: use 'A5 artwork rotated')."
-            )
-        return PageSpec(custom_w, custom_h, 0)
-    if name not in PAGES:
+        w, h, r = custom_w, custom_h, 0
+    elif name in PAGES:
+        w, h, r = PAGES[name]
+    else:
         raise ValueError(f"Unknown page {name!r}")
-    w, h, r = PAGES[name]
+    if w > MACHINE_W + 1e-9 or h > MACHINE_H + 1e-9:
+        raise ValueError(
+            f"Page {w:g} x {h:g} mm (width along X x depth along Y) is larger than the drawing area "
+            f"{MACHINE_W:g} x {MACHINE_H:g} mm."
+        )
     return PageSpec(w, h, r)
 
 

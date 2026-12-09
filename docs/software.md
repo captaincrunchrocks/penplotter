@@ -88,8 +88,8 @@ The port you used is remembered in `C:\Users\<you>\.config\plotter\settings.json
 - **EEPROM writes need confirmation.** GRBL settings are only written after a confirm dialog. `$1` is refused unless it's 255, because otherwise the motors switch off and the pen slide drops.
 - **Apply plotter defaults never touches `$3`, `$20` or `$22`.** Those are your direction mask, soft limits and homing, and you set them yourself during bring-up.
 - **No auto-start.** Jobs never start on upload or on start-up. Start always asks first.
-- **Paper size.** A5 portrait paper is refused (it doesn't fit the 198 mm Y travel). "A5 artwork rotated" turns portrait artwork 90° on a landscape sheet instead.
-- **Machine travel check.** Once homing is on (`$22=1`) and the machine is homed, a job that would leave the 249 × 198 × 32 mm travel is refused, and the message says which edge and by how much. With homing still off (bring-up) the check is advisory only, because machine coordinates are just wherever the gantry was at power-on: use **Frame page** first.
+- **Paper size.** The bed is about 220 mm wide (X, gantry) and 330 mm deep (Y, head), so **A5 portrait** is the default and the easy fit. A5 landscape (210 mm wide) only just fits. Any page wider or deeper than the drawing area is refused.
+- **Machine travel check.** Once homing is on (`$22=1`) and the machine is homed, a job that would leave the machine travel (`$130` × `$131` × `$132`, read from GRBL) is refused, and the message says which edge and by how much. With homing still off (bring-up) the check is advisory only, because machine coordinates are just wherever the gantry was at power-on: use **Frame page** first.
 - **Orientation.** The SVG's top ends up at the **back** of the paper, so drawings read correctly from the front (tested with `test_files/letter_F.svg`).
 
 ## 6. First plot checklist (after commissioning Stages 5–6)

@@ -25,9 +25,11 @@ def resource_root() -> Path:
 REPO_ROOT = resource_root()
 GRBL_SETTINGS_FILE = REPO_ROOT / "arduino" / "grbl_settings.txt"
 
-# Machine envelope (brief 1, 4.1): $130/$131/$132
-MACHINE_W = 249.0
-MACHINE_H = 198.0
+# Machine envelope: $130/$131/$132.
+# X = left-right (gantry, two motors: X socket + A clone), Y = front-back (head along the gantry).
+# TODO(owner): 220 x 330 are the frame labels, not measured travel. Replace with the measured values.
+MACHINE_W = 220.0
+MACHINE_H = 330.0
 MACHINE_Z = 32.0
 
 

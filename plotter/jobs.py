@@ -38,7 +38,7 @@ def safe_filename(name: str) -> str:
 
 @dataclass
 class PlotOptions:
-    page: str = "a5_landscape"
+    page: str = "a5_portrait"
     custom_w: float = 0.0
     custom_h: float = 0.0
     margin: float | None = None  # None -> settings.margin

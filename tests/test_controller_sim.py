@@ -31,13 +31,13 @@ def test_alarm_at_boot_when_homing_enabled(sim, ctrl):
 
 
 def test_homing_gives_negative_machine_coordinates(sim, ctrl):
-    for line in ("$22=1", "$23=1", "$27=1", "$130=249", "$131=198", "$132=32"):
+    for line in ("$22=1", "$23=1", "$27=1", "$130=220", "$131=330", "$132=32"):
         assert ctrl.command(line).ok
     ctrl.read_settings()
     assert ctrl.home().ok and ctrl.homed
     ctrl.wait_status(lambda s: True, 1)
     x, y, z = ctrl.mpos
-    assert x == pytest.approx(-248) and y == pytest.approx(-1) and z == pytest.approx(-1)
+    assert x == pytest.approx(-219) and y == pytest.approx(-1) and z == pytest.approx(-1)
 
 
 def test_streaming_never_overflows_rx_buffer(sim, ctrl):
@@ -115,7 +115,7 @@ def test_jog_and_cancel(sim, ctrl):
 
 
 def test_soft_limit_rejects_jog(sim, ctrl):
-    for line in ("$22=1", "$20=1", "$23=1", "$130=249", "$131=198", "$132=32"):
+    for line in ("$22=1", "$20=1", "$23=1", "$130=220", "$131=330", "$132=32"):
         ctrl.command(line)
     ctrl.read_settings()
     ctrl.home()

@@ -15,7 +15,7 @@ def test_safe_filename():
 
 def test_prepare_svg(tmp_path, files):
     s = config.Settings()
-    p = prepare_svg(files / "first_plot_star.svg", PlotOptions(), s, {}, tmp_path)
+    p = prepare_svg(files / "first_plot_star.svg", PlotOptions(page="a5_landscape"), s, {}, tmp_path)
     assert p.stats["strokes"] == 2
     gcode = (tmp_path / p.gcode_file).read_text().splitlines()
     assert gcode[1:4] == ["G21", "G90", "G54"]
@@ -46,7 +46,7 @@ def test_web_flow(client):
     r = c.post("/api/prepare", json={"file": "letter_F.svg", "page": "a6_landscape"})
     assert r.json["ok"], r.json
     job_id = r.json["job"]["id"]
-    for line in ("$130=249", "$131=198", "$132=32"):
+    for line in ("$130=220", "$131=330", "$132=32"):
         ctrl.command(line)
     ctrl.read_settings()
     ctrl.command("G53G0X-230Y-170Z-20")  # paper's front-left corner, pen touching
@@ -81,13 +81,13 @@ def test_apply_defaults_keeps_direction_and_homing(client):
     r = c.post("/api/grbl/defaults", json={"confirm": True}).json
     assert r["ok"] and all(x["ok"] for x in r["results"])
     s = ctrl.read_settings()
-    assert s[3] == 5 and s[22] == 1 and s[1] == 255 and s[100] == 80 and s[131] == 198
+    assert s[3] == 5 and s[22] == 1 and s[1] == 255 and s[100] == 80 and s[131] == 330
 
 
 def test_out_of_envelope_job_refused(client):
     c, ctrl, files = client
     c.post("/api/connect", json={"port": "SIM"})
-    for line in ("$130=249", "$131=198", "$132=32"):
+    for line in ("$130=220", "$131=330", "$132=32"):
         ctrl.command(line)
     ctrl.read_settings()
     shutil.copy(files / "first_plot_star.svg", config.data_dir() / "uploads" / "star.svg")

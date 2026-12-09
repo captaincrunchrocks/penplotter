@@ -30,8 +30,8 @@
     X STEP D2  Y STEP D3  Z STEP D4     X DIR D5  Y DIR D6  Z DIR D7
     EN D8 (active low, shared by all drivers)
     X limit D9   Y limit D10   Z limit D12 (shield pin "SpnEn")   D11 unused
-    The A socket clones Y through the shield's A-clone jumpers, so the right Y motor
-    moves with Y. Without those jumpers it only holds.
+    X is the gantry with two motors: the A socket clones X through the shield's A-clone
+    jumpers, so the X-front motor moves with X. Without those jumpers it only holds.
 */
 
 // ---------------------------------------------------------------- hardware
@@ -97,7 +97,7 @@ uint8_t grblDirMask() {
 void printHelp() {
   Serial.println(F("Commands: x+ x- y+ y- z+ z- (10 mm) | x+25 etc. (max 50 mm) | s status | w watch switches"));
   Serial.println(F("          ix iy iz flip direction | m8 m16 microstepping | on | off (pen drops!) | h help"));
-  Serial.println(F("Expected: x+ = head RIGHT, y+ = gantry AWAY from you (both sides together), z+ = pen slide UP"));
+  Serial.println(F("Expected: x+ = gantry RIGHT (both ends together), y+ = head AWAY from you, z+ = pen slide UP"));
   Serial.println(F("Any key + Enter stops a move."));
 }
 

@@ -33,8 +33,8 @@ The Uno runs **one program at a time**. During the build you load the **motor te
 - A move towards a pressed switch is refused, and a move towards home stops when the switch closes.
 
 **Check you want to see:**
-- `x+` moves the head **right**.
-- `y+` moves the gantry **away from you**, with **both sides together**.
+- `x+` moves the gantry **right**, with **both sides together**.
+- `y+` moves the head **away from you**.
 - `z+` **lifts** the pen slide.
 - Fix any wrong one with `ix` / `iy` / `iz` and note the `$3` it prints.
 - **Jumper check:** with the motor loose on the bench, `x+40` should turn the shaft **exactly one turn** at 1/16, after `m16`. Half a turn means the M0/M1 jumpers are missing.
@@ -64,7 +64,7 @@ Do **not** edit `config.h` or any other GRBL file. This project uses stock GRBL 
 1. If this Uno ran a different GRBL before, start clean with `$RST=$`. That restores GRBL's defaults; it doesn't touch your G54 origin.
 2. Open `arduino/grbl_settings.txt`. Send **only the lines that start with `$`**, one at a time. Each should answer `ok`. Comment lines (`#`) would give an error, so skip them.
 3. Use your own `$3` from the test sketch instead of `$3=0`.
-4. Send `$$` and check `$1=255`, `$10=3`, `$100=80.000`, `$101=80.000`, `$102=50.930`, `$130=249.000`, `$131=198.000`, `$132=32.000`.
+4. Send `$$` and check `$1=255`, `$10=3`, `$100=80.000`, `$101=80.000`, `$102=50.930`, `$130=220.000`, `$131=330.000`, `$132=32.000`.
 5. Settings live in EEPROM: send them once, not repeatedly.
 
 ### B4. First moves under GRBL

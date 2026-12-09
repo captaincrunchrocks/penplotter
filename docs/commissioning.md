@@ -11,6 +11,20 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ---
 
+## Axis layout (from the machine photos, 9 Dec 2026)
+
+Stand at the front: the side with the electronics and the Y motor.
+
+| Axis | What moves | Motors → shield socket | Travel (frame labels, TODO(owner): measure) | Switch |
+|---|---|---|---|---|
+| **X** | The whole **gantry**, left ↔ right | **Two**: X-back (back-left corner) → **X**, X-front (front-left corner) → **A** (A copies X through the clone jumpers) | about 220 mm | **left** end, X− pins (D9) |
+| **Y** | The **pen head** along the gantry, front ↔ back | **One**: the motor on the gantry's front end → **Y** | about 330 mm | **back** end of the gantry, Y− pins (D10) |
+| **Z** | The pen slide, up ↕ down | **One** → **Z** | 32 mm | **top**, SpnEn pins (D12) |
+
+Earlier versions of this plan had the two motors on Y. That was wrong for this machine; everything below uses the layout above.
+
+---
+
 ## Your boards (from the bench photos, 4 Dec 2026)
 
 | Board | What the photos show | What it changes |
@@ -31,7 +45,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 | Digital multimeter with sharp probes | Coil pairs, polarity, 5.10 V, Vref |
 | Ceramic or plastic trim screwdriver | Vref pots (a metal one can short the pot to the heatsink) |
 | 0.5 mm² red/black wire, thin signal wire, heat-shrink, ferrules or crimps | Power chain, switches |
-| Masking tape + marker | Label every cable at **both** ends (X, Y-L, Y-R, Z, X-SW, Y-SW, Z-SW, +24, GND) |
+| Masking tape + marker | Label every cable at **both** ends (X-back, X-front, Y, Z, X-SW, Y-SW, Z-SW, +24, GND) |
 | 10 µF electrolytic capacitor (≥ 10 V), optional | Stops the Uno resetting (and the pen dropping) every time the serial port opens; see Stage 5.6 |
 | 1 spare TMC2208 if you can get one | If one fails during bring-up, you can keep going |
 | A 100 mm steel rule and a set of 0.1 / 0.5 mm shims or feeler gauges | Calibration square and bed flatness |
@@ -65,7 +79,7 @@ Write your measurements in the **Record sheet** at the end. The software uses th
   - **Your shield came with no jumpers at all** (confirmed 4 Dec; the black blocks in the photo are bare pin headers). You need **8 jumper caps** for M0 + M1 on four sockets, plus **2** for the A-axis clone. They're standard **2.54 mm (0.1") jumper caps**; buy a bag of 20+ so you have spares.
   - With no microstep jumpers, the TMC2208 runs at **1/8** instead of 1/16, so every move is **half** the commanded distance with `$100=80`. Stage 5.1 catches this: a 10 mm command that moves about 5 mm means jumpers are missing.
   - Socket layout on your shield: **Z** top-left, **X** top-right, **A** bottom-left (red socket), **Y** bottom-right. Each socket's 4-pin motor header sits just beside its letter.
-- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **Y** for STEP and **Y** for DIR. **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear. *(4 Dec: the close-up didn't include this block. It's on the left edge, beside the EN/GND and X/Y/Z/A.STEP/DIR pin column. Confirmed: no jumpers fitted. With no jumpers, the A socket gets no signal and the right Y motor won't move. **Send a photo of this block before fitting the two jumpers**, so we confirm which pins are the Y positions.)*
+- [ ] **A-axis clone block** (the 2-row jumper block labelled with X / Y / Z / D12-D13 next to "A.STEP/DIR"): fit exactly **two** jumpers, on **X** for STEP and **X** for DIR (A copies the X gantry motor). **Never** jumper A to **D12/D13**: D12 is your Z limit input. Send me a close-up photo of this block if the labels aren't clear. *(4 Dec: the close-up didn't include this block. It's on the left edge, beside the EN/GND and X/Y/Z/A.STEP/DIR pin column. Confirmed: no jumpers fitted. With no jumpers, the A socket gets no signal and the X-front motor won't move. 9 Dec photo: two jumpers fitted, both on the **X** row at the bottom of the block, nothing on the D12/D13 row. That is correct for this machine.)*
 - [ ] **EN/GND pins** next to the reset button: **leave open** for now. Option C in 5.6 uses them.
 - [ ] **Pin-mapping check (it's a clone).** Shield on the Uno, everything unpowered, meter on continuity. Shield pin → Uno header pin:
 
@@ -138,7 +152,7 @@ On a TMC2208 the current is set by Vref alone, so you can set it safely with no 
 
    With R100 resistors the manual's 0.42–0.49 V range gives up to about 0.37 A, which is above the motors' rating. **Use the R100 row: start at 0.40 V, never above 0.46 V.**
 4. Write all four values on the Record sheet.
-5. **Switch off, wait for the LEDs to go out**, then plug in the four motors (X → X, Y-left → Y, Z → Z, Y-right → A), all with the same plug orientation.
+5. **Switch off, wait for the LEDs to go out**, then plug in the four motors (X-back → X, X-front → A, head motor → Y, Z → Z), all with the same plug orientation.
 
 **Pass:** four Vref values in the range for your sense resistor (R100: 0.39–0.46 V); motors plugged in with power **off**.
 
@@ -158,8 +172,8 @@ Put the gantry and head roughly in the middle by hand first. Switch on 24 V.
 
 | Command | Expected | If wrong |
 |---|---|---|
-| `x+` | Head moves **right** 10 mm | Note it; we fix direction later with `$3`. Moves about **5 mm**? That driver is missing its M0/M1 jumpers (1/8 step) |
-| `y+` | Gantry moves **away from you** 10 mm, **both sides together**. Only the left side moves (the right side holds and the gantry twists)? **Stop at once**: the A-clone jumpers are missing | Gantry twists or buzzes: the Y motors are fighting. **Power off**, turn the Y-right (A) plug around |
+| `x+` | Gantry moves **right** 10 mm, **both ends together**. Only one end moves (the other holds and the gantry twists)? **Stop at once**: the A-clone jumpers are missing | Note the direction; we fix it later with `$3`. Gantry twists or buzzes: the two X motors are fighting. **Power off**, turn the X-front (A) plug around. Moves about **5 mm**? Missing M0/M1 jumpers (1/8 step) |
+| `y+` | Pen head moves **away from you** 10 mm along the gantry | Note it |
 | `z+` | Pen slide **lifts** | Note it |
 
 - If a motor buzzes but doesn't turn: one coil is open or wired to the wrong pins. Power off and recheck Stage 1.1.
@@ -195,7 +209,7 @@ With Z lifted, close and reopen the serial connection. Watch the Z slide.
 
 ## Stage 6 — Homing, soft limits, first marks
 
-1. Send `$22=1`, then `$H`. Z rises first, then X goes left and Y goes back, each touching its switch twice.
+1. Send `$22=1`, then `$H`. Z rises first, then the gantry (X) goes left and the head (Y) goes back, each touching its switch twice.
    - Axis runs away from its switch: **power off** (or send the reset byte with Ctrl-X in UGS), flip that axis's bit in `$23`.
    - `ALARM:8`: the switch is still pressed after pull-off. Raise `$27`, e.g. 2.0, or move the switch.
 2. Home **5 times in a row** without a failure, then send `$20=1` (soft limits).
@@ -231,10 +245,10 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | Item | Value |
 |---|---|
 | Laptop COM port (Uno has a 16U2) | |
-| Motor coil resistance X / Y-L / Y-R / Z (Ω) | / / / |
+| Motor coil resistance X-back / X-front / Y / Z (Ω) | / / / |
 | Shield capacitor voltage rating (all four) | 50 V |
 | Shield pin map matches the 1.3 table? (Y/N, note any difference) | Y (4 Dec) |
-| M2 jumpers removed (all 4)? / A-clone jumpers on Y-STEP + Y-DIR only? | / |
+| M2 jumpers removed (all 4)? / A-clone jumpers on X-STEP + X-DIR only? | / Y, X row (9 Dec photo) |
 | Driver sense resistor (R100 / R110) | R100 |
 | Driver that shorted the Uno's 5 V (5 Dec): socket / meter result / verdict | A / VIO–GND reads different from the 3 good drivers / faulty, replace |
 | Driver with no holding torque (5 Dec): socket / test / verdict | Z / Vref 0.40 V, swapped with X: the fault followed the driver / faulty (probably from running at 1.3 V), replace. Two good drivers left (X, Y). |
@@ -242,7 +256,8 @@ The Pi is powered from its own **USB-C 5 V 3 A adapter** (the official Raspberry
 | Pi USB-C adapter label (V / A) | |
 | Vref as delivered (V) | 1.3 on all |
 | Vref X / Y / Z / A (V) | 0.40 / 0.40 / 0.40 / (A driver faulty, awaiting replacement) |
-| Y-R plug reversed? (Y/N) | |
+| X-front (A) plug reversed? (Y/N) | |
+| Measured travel X / Y / Z → `$130` / `$131` / `$132` (mm) | / / |
 | Motor temperature after 10 min (cool / warm / hot) | |
 | Final `$3` | |
 | Final `$23` | |

@@ -60,9 +60,12 @@ def test_a5_rotated_is_rotated_artwork_on_landscape_paper():
     assert (p.width, p.height, p.extra_rotation) == (210, 148, 90)
 
 
-def test_a5_portrait_custom_page_is_refused():
+def test_a5_portrait_fits_and_larger_pages_are_refused():
+    p = page_spec("a5_portrait")
+    assert (p.width, p.height, p.extra_rotation) == (148, 210, 0)
+    assert page_spec("custom", 148, 210).height == 210
     with pytest.raises(ValueError):
-        page_spec("custom", 148, 210)
+        page_spec("custom", 297, 210)  # A4 landscape is wider than the X travel
 
 
 def test_mirror():
@@ -123,10 +126,11 @@ def test_join_touching_strokes():
 
 def test_envelope_ok_and_out():
     wco = (-230.0, -170.0, -20.0)  # front-left of paper near the front-left of the machine
-    assert envelope_problems((0, 210), (0, 148), (-0.5, 5), wco) == []
-    problems = envelope_problems((0, 210), (0, 148), (-0.5, 5), (-200.0, -170.0, -20.0))
+    travel = (249.0, 198.0, 32.0)
+    assert envelope_problems((0, 210), (0, 148), (-0.5, 5), wco, travel) == []
+    problems = envelope_problems((0, 210), (0, 148), (-0.5, 5), (-200.0, -170.0, -20.0), travel)
     assert any("X right" in p and "10.0" in p for p in problems)
-    problems = envelope_problems((0, 10), (0, 10), (-0.5, 5), (-245.0, -197.0, -2.0))
+    problems = envelope_problems((0, 10), (0, 10), (-0.5, 5), (-245.0, -197.0, -2.0), travel)
     assert any("Z top" in p for p in problems)
 
 
