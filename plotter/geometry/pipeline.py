@@ -59,7 +59,8 @@ def page_spec(name: str, custom_w: float = 0.0, custom_h: float = 0.0,
     if w > mw + 1e-9 or h > mh + 1e-9:
         raise ValueError(
             f"Page {w:g} x {h:g} mm (width along X x depth along Y) is larger than the drawing area "
-            f"{mw:g} x {mh:g} mm."
+            f"{mw:g} x {mh:g} mm. The drawing area is the travel stored on the Uno ($130 x $131): "
+            "if that looks too small, measure it again in the Setup tab."
         )
     return PageSpec(w, h, r)
 
