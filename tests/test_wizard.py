@@ -5,7 +5,7 @@ import pytest
 from plotter import config
 from plotter.grbl.controller import Controller
 from plotter.web.routes import create_app
-from plotter.wizard import compute_limits, pen_room
+from plotter.wizard import calibrate, compute_limits, pen_room, steps_check
 
 
 def test_compute_limits_adds_pull_off_and_rounds_down():
@@ -148,3 +148,54 @@ def test_paper_setup_and_fit(client):
     fit = c.get("/api/paper").json["fit"]
     assert fit["problems"]
     assert not c.post("/api/paper/frame").json["ok"]
+
+
+def test_steps_check_flags_factory_values():
+    assert steps_check({100: 80.0, 101: 80.0, 102: 50.93}) == []
+    assert steps_check({100: 40.0, 101: 40.0, 102: 25.465}) == []
+    w = steps_check({100: 250.0, 101: 250.0, 102: 250.0})
+    assert any("factory" in x for x in w) and any("wrong number of mm" in x for x in w)
+
+
+def test_calibrate_maths():
+    assert calibrate(250.0, 100.0, 500.0) == 50.0  # moved 5x too far -> 5x fewer steps
+    assert calibrate(80.0, 100.0, 99.0) == pytest.approx(80.808, abs=0.001)
+    with pytest.raises(ValueError):
+        calibrate(80.0, 100.0, 0.5)
+
+
+def test_steps_preset_and_ruler_calibration(client):
+    c, ctrl = client
+    for line in ("$100=250", "$101=250", "$102=250", "$130=43", "$131=79", "$132=4"):
+        ctrl.command(line)
+    ctrl.read_settings()
+    w = c.get("/api/wizard").json["wizard"]
+    assert any("factory" in x for x in w["steps_warnings"])
+    assert c.post("/api/wizard/steps_preset", json={"microsteps": 16}).status_code == 428
+    r = c.post("/api/wizard/steps_preset", json={"microsteps": 16, "confirm": True}).json
+    assert r["ok"] and r["wizard"]["steps_warnings"] == []
+    g = ctrl.grbl_settings
+    assert (g[100], g[101], g[102]) == (80.0, 80.0, 50.93)
+    assert (g[130], g[131], g[132]) == (220, 330, 32)  # raised so homing can reach the switches
+    assert not ctrl.homed
+
+    # Ruler check: soft limits on -> 409, then off, home, move X 100 mm away from its switch.
+    assert c.post("/api/wizard/testmove", json={"axis": "X", "distance": 100}).status_code == 409
+    assert c.post("/api/wizard/softlimits_off", json={"confirm": True}).json["ok"]
+    assert c.post("/api/home").json["ok"] and ctrl.wait_idle(10)
+    x0 = ctrl.mpos[0]
+    r = c.post("/api/wizard/testmove", json={"axis": "X", "distance": 100}).json
+    assert r["ok"] and r["direction"] == "+"  # X homes to minus ($23=1), so away is plus
+    time.sleep(0.3)
+    assert ctrl.wait_idle(10)
+    assert ctrl.mpos[0] - x0 == pytest.approx(100, abs=0.01)
+    assert c.post("/api/wizard/testmove", json={"axis": "Y", "distance": 10}).json["direction"] == "-"
+    time.sleep(0.3)
+    assert ctrl.wait_idle(10)
+
+    r = c.post("/api/wizard/calibrate", json={"axis": "X", "commanded": 100, "measured": 98, "confirm": True}).json
+    assert r["ok"] and r["new"] == pytest.approx(81.633, abs=0.001)
+    assert ctrl.grbl_settings[100] == pytest.approx(81.633, abs=0.001)
+    assert not ctrl.homed and r["wizard"]["home"] is None
+    bad = c.post("/api/wizard/calibrate", json={"axis": "X", "commanded": 100, "measured": 1, "confirm": True})
+    assert not bad.json["ok"]

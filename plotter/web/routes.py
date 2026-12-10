@@ -11,7 +11,7 @@ from pathlib import Path
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from .. import __version__, config
-from ..config import MACHINE_Z
+from ..config import MACHINE_H, MACHINE_W, MACHINE_Z
 from ..geometry.pipeline import envelope_problems
 from ..grbl.controller import RT_HOLD, RT_RESET, RT_RESUME, RT_STATUS, Controller, GrblError
 from ..grbl.messages import SETTING_NAMES
@@ -195,14 +195,106 @@ def create_app(
     wiz: dict = {"home": None, "home_count": -1, "ends": {}, "saved": False}
 
     def _wiz_state() -> dict:
-        from ..wizard import compute_limits
+        from ..wizard import compute_limits, steps_check
 
         g = ctrl.grbl_settings
         home_ok = wiz["home"] is not None and ctrl.homed and ctrl.home_count == wiz["home_count"]
         calc = compute_limits(wiz["home"] if home_ok else None, wiz["ends"], float(g.get(27, 1.0)))
-        current = {k: g.get(k) for k in (20, 22, 27, 130, 131, 132)}
+        current = {k: g.get(k) for k in (3, 20, 22, 23, 27, 100, 101, 102, 130, 131, 132)}
         return {"home": wiz["home"] if home_ok else None, "ends": wiz["ends"], "saved": wiz["saved"],
-                "current": current, **calc}
+                "current": current, "steps_warnings": steps_check(g), **calc}
+
+    def _wiz_forget_home() -> None:
+        # Changing steps/mm or travel changes what every machine position means: measure again.
+        wiz.update(home=None, home_count=-1, ends={})
+        ctrl.homed = False
+        ctrl.measuring = False
+
+    def _write_settings(values: dict) -> str | None:
+        for key, value in sorted(values.items()):
+            reply = ctrl.command(f"${key}={value:g}" if isinstance(value, float) else f"${key}={value}")
+            if not reply.ok:
+                ctrl.read_settings()
+                return f"Writing ${key} failed: {reply.text}"
+        ctrl.read_settings()
+        return None
+
+    @app.post("/api/wizard/steps_preset")
+    def api_wizard_steps_preset():
+        from ..wizard import STEP_PRESETS
+
+        b = body()
+        if not b.get("confirm"):
+            return fail("Confirmation required", 428)
+        preset = STEP_PRESETS.get(int(b.get("microsteps", 0) or 0))
+        if preset is None:
+            return fail("microsteps must be 16 or 8")
+        if ctrl.state not in ("Idle", "Alarm"):
+            return fail(f"GRBL must be Idle or Alarm to write settings (it is {ctrl.state}).")
+        values: dict = dict(preset)
+        # Homing searches only 1.5 x the travel: with tiny old travel numbers it would give up early.
+        g = ctrl.grbl_settings
+        for key, default in ((130, int(MACHINE_W)), (131, int(MACHINE_H)), (132, int(MACHINE_Z))):
+            if float(g.get(key, 0) or 0) < default:
+                values[key] = default
+        err = _write_settings(values)
+        if err:
+            return fail(err)
+        _wiz_forget_home()
+        return ok(wizard=_wiz_state(), settings={f"${k}": v for k, v in values.items()})
+
+    def _away_sign(axis: str) -> int:
+        # $23 bit set = axis homes towards minus, so moving away from the switch is plus.
+        bit = "XYZ".index(axis)
+        return 1 if int(ctrl.grbl_settings.get(23, 0) or 0) >> bit & 1 else -1
+
+    @app.post("/api/wizard/testmove")
+    def api_wizard_testmove():
+        b = body()
+        axis = str(b.get("axis", "")).upper()
+        if axis not in ("X", "Y", "Z"):
+            return fail("axis must be X, Y or Z")
+        dist = float(b.get("distance", 0) or 0)
+        if not 0 < dist <= (30 if axis == "Z" else 150):
+            return fail("Distance out of range.")
+        ctrl.read_settings()
+        if int(ctrl.grbl_settings.get(20, 0) or 0) == 1:
+            return fail("Soft limits are on with the old numbers: they would stop this move early. "
+                        "Turn them off for measuring first.", 409, soft_limits_on=True)
+        if ctrl.state != "Idle":
+            return fail(f"The machine must be Idle (it is {ctrl.state}). Home it first.")
+        d = dist * _away_sign(axis)
+        feed = settings.jog_feed_z if axis == "Z" else settings.jog_feed
+        reply = ctrl.jog(*(d if a == axis else 0.0 for a in "XYZ"), feed=feed, clamp=False)
+        if not reply.ok:
+            return fail(reply.text)
+        return ok(direction="+" if d > 0 else "-")
+
+    @app.post("/api/wizard/calibrate")
+    def api_wizard_calibrate():
+        from ..wizard import STEP_KEYS, calibrate
+
+        b = body()
+        if not b.get("confirm"):
+            return fail("Confirmation required", 428)
+        axis = str(b.get("axis", "")).upper()
+        if axis not in STEP_KEYS:
+            return fail("axis must be X, Y or Z")
+        key = STEP_KEYS[axis]
+        ctrl.read_settings()
+        old = ctrl.grbl_settings.get(key)
+        if old is None:
+            return fail("Could not read the current steps/mm.")
+        try:
+            new = calibrate(float(old), float(b.get("commanded", 0)), float(b.get("measured", 0)))
+        except (TypeError, ValueError) as exc:
+            return fail(str(exc))
+        err = _write_settings({key: new})
+        if err:
+            return fail(err)
+        _wiz_forget_home()
+        return ok(wizard=_wiz_state(), old=old, new=new,
+                  note=f"${key} changed from {float(old):g} to {new:g}. Home again, then measure the limits.")
 
     def _fresh_idle_mpos():
         if not ctrl.connected:

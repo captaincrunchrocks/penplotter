@@ -79,3 +79,43 @@ def pen_room(mpos_z: float, z_travel: float, pen_up_z: float, pen_down_z: float)
             "slide it down in the holder and set the height again."
         )
     return {"above": round(above, 2), "below": round(below, 2), "warnings": warnings}
+
+
+# ------------------------------------------------------------------ steps/mm (distance) check
+STEP_KEYS = {"X": 100, "Y": 101, "Z": 102}
+# Expected steps/mm for this plotter (GT2 20T pulleys on X/Y, Z lead from arduino/grbl_settings.txt).
+STEP_PRESETS = {
+    16: {100: 80.0, 101: 80.0, 102: 50.93},   # 1/16 step: M0+M1 jumpers fitted
+    8: {100: 40.0, 101: 40.0, 102: 25.465},   # 1/8 step: no jumpers
+}
+GRBL_FACTORY_STEPS = 250.0
+
+
+def steps_check(settings: dict) -> list[str]:
+    """Warnings when $100-$102 don't match either preset (e.g. GRBL's factory 250 after flashing)."""
+    warnings: list[str] = []
+    known = {v for preset in STEP_PRESETS.values() for v in preset.values()}
+    for axis, key in STEP_KEYS.items():
+        v = settings.get(key)
+        if v is None:
+            continue
+        v = float(v)
+        if abs(v - GRBL_FACTORY_STEPS) < 0.01:
+            warnings.append(f"{axis}: ${key}={v:g} is GRBL's factory value, not this plotter's.")
+        elif not any(abs(v - k) / k < 0.15 for k in known):
+            warnings.append(f"{axis}: ${key}={v:g} is far from the expected value.")
+    if any("factory" in w for w in warnings):
+        warnings.append("GRBL counts the wrong number of mm, so every measured length comes out too small "
+                        "or too big. Set the steps/mm below before measuring the limits.")
+    return warnings
+
+
+def calibrate(old: float, commanded: float, measured: float) -> float:
+    """New steps/mm from a ruler check: GRBL moved `measured` mm when asked for `commanded` mm."""
+    if commanded <= 0 or measured <= 0:
+        raise ValueError("Distances must be more than 0 mm.")
+    ratio = commanded / measured
+    if not 0.1 <= ratio <= 10:
+        raise ValueError(f"Measured {measured:g} mm for {commanded:g} mm asked: that is not a calibration "
+                         "error. Check the number you typed and the microstep jumpers.")
+    return round(old * ratio, 3)

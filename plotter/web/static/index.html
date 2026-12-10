@@ -124,6 +124,26 @@
     <p id="wzHomingOff" class="wzwarn hidden">Homing is off ($22=0).
       <button id="wzHomingOn" class="warn">Turn homing on</button></p>
     <p class="hint">The wizard measures how far each axis can travel, saves it to the Uno, then helps you set the pen height.</p>
+    <div class="wzdist">
+      <h4>Distance check (steps/mm)</h4>
+      <p>If GRBL's steps/mm are wrong, every length it measures is wrong too (for example 42 mm when the gantry really moved 210 mm).</p>
+      <p>On the Uno now: X <b id="wzStX">—</b> · Y <b id="wzStY">—</b> · Z <b id="wzStZ">—</b> steps/mm</p>
+      <p id="wzStWarn" class="wzwarn hidden"></p>
+      <p>Set this plotter's values:
+        <button id="wzSt16">1/16 step (jumpers fitted): 80 / 80 / 50.93</button>
+        <button id="wzSt8">1/8 step (no jumpers): 40 / 40 / 25.465</button></p>
+      <p class="hint">Not sure which? Use 1/16 step, then do the ruler check: it corrects the value either way.</p>
+      <h4>Ruler check</h4>
+      <ol class="wzruler">
+        <li>Home on the Move tab (or the machine stays locked). Put a mark next to the axis.</li>
+        <li>Axis <select id="wzRuAxis"><option>X</option><option>Y</option><option>Z</option></select>
+          distance <input id="wzRuDist" type="number" value="100" min="1" max="150" step="1"> mm
+          <button id="wzRuMove" class="primary">Move</button> (moves away from the switch)</li>
+        <li>Measure how far it really moved: <input id="wzRuMeas" type="number" min="0.1" step="0.5"> mm
+          <button id="wzRuFix">Correct steps/mm</button></li>
+      </ol>
+      <p class="wzrec" id="wzRuRec"></p>
+    </div>
   </div>
 
   <div class="card wzpanel" data-s="1">

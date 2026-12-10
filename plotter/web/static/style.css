@@ -146,3 +146,8 @@ textarea { width: 100%; background: #111316; color: var(--ink); border: 1px soli
 .wzmanual { margin-top: 12px; } .wzmanual summary { cursor: pointer; color: var(--mute); }
 .ppcanvas { display: block; width: 100%; margin-top: 10px; background: #111316; border-radius: 8px; }
 .ppsum { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.wzdist { border-top: 1px solid #ddd; margin-top: 1em; padding-top: .5em; }
+.wzdist h4 { margin: .6em 0 .3em; }
+.wzdist button { margin: .2em .3em .2em 0; }
+.wzruler li { margin: .4em 0; }
+.wzruler input { width: 5em; }

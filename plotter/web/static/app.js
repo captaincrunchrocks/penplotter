@@ -560,6 +560,10 @@ function wzRender() {
     $("wzSummary").innerHTML = `Travel on the Uno: X <b>${c[130] ?? "—"}</b> · Y <b>${c[131] ?? "—"}</b> · Z <b>${c[132] ?? "—"}</b> mm,
       soft limits <b>${Number(c[20]) === 1 ? "on" : "off"}</b>.<br>Pen-up <b>${S.cfg.pen_up_z}</b> mm, pen-down <b>${S.cfg.pen_down_z}</b> mm.`;
   }
+  const c0 = d.current;
+  $("wzStX").textContent = c0[100] ?? "—"; $("wzStY").textContent = c0[101] ?? "—"; $("wzStZ").textContent = c0[102] ?? "—";
+  const sw = d.steps_warnings || [];
+  $("wzStWarn").textContent = sw.join(" "); $("wzStWarn").classList.toggle("hidden", !sw.length);
   const required = s <= 5;
   $("wzNext").disabled = s >= WZ_LAST || (required && !wzDone(s));
   $("wzNext").textContent = !required && !wzDone(s) && s < WZ_LAST ? "Skip" : "Next";
@@ -574,6 +578,36 @@ document.querySelectorAll(".wzCancel").forEach((b) => b.onclick = () => run(() =
 $("wzHomingOn").onclick = () => run(async () => {
   if (!await confirmDlg("Turn homing on?", "<p>Writes <b>$22=1</b> to the Uno's EEPROM. From now on GRBL starts locked until it has homed.</p>", "Turn on")) return;
   await api("POST", "/api/grbl/setting", { key: 22, value: 1, confirm: true }); toast("Homing on"); await wzLoad();
+});
+async function wzStepsPreset(m) {
+  const v = m === 16 ? "80 / 80 / 50.93" : "40 / 40 / 25.465";
+  if (!await confirmDlg(`Set steps/mm for 1/${m} step?`, `<p>Writes <b>$100 / $101 / $102 = ${v}</b> to the Uno's EEPROM.
+    If the travel ($130-$132) is smaller than 220 / 330 / 32 mm it is set to that too, so homing can reach the switches.</p>
+    <p>Home again afterwards, then measure the limits.</p>`, "Write")) return;
+  const r = await api("POST", "/api/wizard/steps_preset", { microsteps: m, confirm: true });
+  WZ.d = r.wizard; wzRender(); toast("Steps/mm written. Home again.");
+}
+$("wzSt16").onclick = () => run(() => wzStepsPreset(16));
+$("wzSt8").onclick = () => run(() => wzStepsPreset(8));
+$("wzRuMove").onclick = () => run(async () => {
+  const body = { axis: $("wzRuAxis").value, distance: +$("wzRuDist").value };
+  try { await api("POST", "/api/wizard/testmove", body); }
+  catch (e) {
+    if (!/Soft limits are on/.test(String(e.message || e))) throw e;
+    if (!await wzSoftOff()) return;
+    await api("POST", "/api/wizard/testmove", body);
+  }
+  $("wzRuRec").textContent = `Asked for ${body.distance} mm on ${body.axis}. Measure the real distance and type it in.`;
+  await wzLoad();
+});
+$("wzRuFix").onclick = () => run(async () => {
+  const axis = $("wzRuAxis").value, commanded = +$("wzRuDist").value, measured = +$("wzRuMeas").value;
+  if (!(measured > 0)) { toast("Type the distance you measured first."); return; }
+  const key = 100 + "XYZ".indexOf(axis);
+  if (!await confirmDlg(`Correct ${axis} steps/mm?`, `<p>Asked for <b>${commanded} mm</b>, measured <b>${measured} mm</b>.</p>
+    <p>Writes a new <b>$${key}</b> to the Uno's EEPROM. Home again afterwards.</p>`, "Write")) return;
+  const r = await api("POST", "/api/wizard/calibrate", { axis, commanded, measured, confirm: true });
+  WZ.d = r.wizard; wzRender(); $("wzRuRec").textContent = r.note; $("wzRuMeas").value = "";
 });
 async function wzSoftOff() {
   if (!await confirmDlg("Turn soft limits off while measuring?", "<p>Writes <b>$20=0</b>. The old limits would stop the axes before the real ends. They are turned back on when you save.</p>", "Turn off")) return false;
