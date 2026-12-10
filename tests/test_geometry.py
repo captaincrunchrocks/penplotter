@@ -160,3 +160,10 @@ def test_scan_gcode():
     assert res["ranges"][0] == (10, 20)
     assert res["draw"] == [[(10.0, 10.0), (20.0, 10.0)]]
     assert any("M3" in w for w in res["warnings"])
+
+
+def test_a4_portrait_needs_the_machine_travel():
+    assert page_spec("a4_portrait", machine=(220, 330)).height == 297
+    assert page_spec("a4_rotated", machine=(220, 330)).extra_rotation == 90
+    with pytest.raises(ValueError, match="larger than the drawing area"):
+        page_spec("a4_portrait", machine=(220, 280))

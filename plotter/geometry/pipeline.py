@@ -20,6 +20,8 @@ Polyline = list[Point]
 # The bed is deeper (Y) than it is wide (X), so A5 portrait is the natural fit.
 # "A5 artwork rotated" = portrait artwork turned 90 degrees on a landscape-placed sheet.
 PAGES: dict[str, tuple[float, float, int]] = {
+    "a4_portrait": (210.0, 297.0, 0),
+    "a4_rotated": (210.0, 297.0, 90),  # landscape artwork turned 90 degrees on a portrait sheet
     "a5_portrait": (148.0, 210.0, 0),
     "a5_landscape": (210.0, 148.0, 0),
     "a5_rotated": (210.0, 148.0, 90),
