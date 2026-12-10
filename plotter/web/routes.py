@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -627,12 +628,33 @@ def create_app(
         f.save(uploads / name)
         return ok(name=name)
 
+    trash = uploads / ".trash"  # deleted files wait here for Undo; emptied after an hour
+
     @app.delete("/api/files/<name>")
     def api_delete(name):
         p = uploads / safe_filename(name)
-        if p.exists():
-            p.unlink()
+        trash.mkdir(exist_ok=True)
+        now = time.time()
+        for old in trash.iterdir():
+            if old.is_file() and now - old.stat().st_mtime > 3600:
+                old.unlink(missing_ok=True)
+        if p.is_file():
+            dest = trash / p.name
+            dest.unlink(missing_ok=True)
+            p.replace(dest)
+            os.utime(dest)  # trash age counts from the delete
         return ok()
+
+    @app.post("/api/files/<name>/restore")
+    def api_restore(name):
+        name = safe_filename(name)
+        src, dest = trash / name, uploads / name
+        if not src.is_file():
+            return fail("That file can't be restored any more.", 404)
+        if dest.exists():
+            return fail(f"A file called {name} already exists.", 409)
+        src.replace(dest)
+        return ok(name=name)
 
     @app.get("/api/files/<name>")
     def api_download(name):

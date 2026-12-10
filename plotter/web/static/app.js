@@ -14,6 +14,12 @@ async function api(method, url, body) {
   if (!r.ok || data.ok === false) throw new Error(data.error || `HTTP ${r.status}`);
   return data;
 }
+function undoBar(msg, onUndo) {
+  const b = $("undoBar");
+  b.querySelector("span").textContent = msg; b.classList.remove("hidden");
+  clearTimeout(b._h); b._h = setTimeout(() => b.classList.add("hidden"), 8000);
+  b.querySelector("button").onclick = () => { b.classList.add("hidden"); clearTimeout(b._h); run(onUndo); };
+}
 function toast(msg, err) {
   const t = $("toast");
   t.textContent = msg; t.className = "toast" + (err ? " err" : "");
@@ -178,8 +184,12 @@ async function loadFiles() {
 $("fileList").onclick = (e) => {
   const del = e.target.closest("[data-del]");
   if (del) { e.stopPropagation(); return run(async () => {
-    if (!await confirmDlg("Delete file?", esc(del.dataset.del), "Delete")) return;
-    await api("DELETE", "/api/files/" + encodeURIComponent(del.dataset.del)); loadFiles(); }); }
+    const name = del.dataset.del;
+    await api("DELETE", "/api/files/" + encodeURIComponent(name));
+    if (S.file === name) { S.file = null; $("selectedFile").textContent = ""; $("prepareBtn").disabled = true; }
+    loadFiles(); undoBar(`Deleted ${name}`, async () => {
+      await api("POST", "/api/files/" + encodeURIComponent(name) + "/restore"); loadFiles(); toast(`Restored ${name}`);
+    }); }); }
   if (e.target.closest("a")) return;
   const li = e.target.closest("li[data-name]"); if (!li) return;
   S.file = li.dataset.name; $("selectedFile").textContent = S.file; $("prepareBtn").disabled = false;

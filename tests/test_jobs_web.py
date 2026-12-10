@@ -121,3 +121,14 @@ def test_apply_defaults_keeps_measured_travel_and_calibrated_steps(client):
     assert c.post("/api/grbl/defaults", json={"confirm": True}).json["ok"]
     s = ctrl.read_settings()
     assert s[100] == 81.6 and s[131] == 241 and s[110] == 3000 and s[120] == 500
+
+
+def test_delete_file_goes_to_trash_and_can_be_restored(client):
+    c, ctrl, files = client
+    uploads = config.data_dir() / "uploads"
+    shutil.copy(files / "first_plot_star.svg", uploads / "star.svg")
+    assert c.delete("/api/files/star.svg").json["ok"]
+    assert "star.svg" not in [f["name"] for f in c.get("/api/files").json["files"]]
+    assert c.post("/api/files/star.svg/restore").json["ok"]
+    assert (uploads / "star.svg").is_file()
+    assert c.post("/api/files/star.svg/restore").status_code == 404  # nothing left in the trash

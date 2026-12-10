@@ -151,3 +151,5 @@ textarea { width: 100%; background: #111316; color: var(--ink); border: 1px soli
 .wzdist button { margin: .2em .3em .2em 0; }
 .wzruler li { margin: .4em 0; }
 .wzruler input { width: 5em; }
+.undobar { bottom: 64px; display: flex; gap: 12px; align-items: center; }
+.undobar button { padding: 4px 12px; }
