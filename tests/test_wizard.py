@@ -105,3 +105,46 @@ def test_console_setting_write_refreshes_app_copy(client):
     c, ctrl = client
     assert c.post("/api/command", json={"line": "$20=0", "confirm": True}).json["ok"]
     assert ctrl.grbl_settings[20] == 0
+
+
+def test_manual_limits_save(client):
+    c, ctrl = client
+    r = c.post("/api/wizard/save", json={"confirm": True, "manual": {"130": 30, "131": 300, "132": 28}})
+    assert r.status_code == 400 and "X" in r.json["error"]
+    r = c.post("/api/wizard/save", json={"confirm": True, "manual": {"130": 205, "131": 300, "132": 28}}).json
+    assert r["ok"]
+    g = ctrl.grbl_settings
+    assert (g[130], g[131], g[132], g[20]) == (205, 300, 28, 1)
+
+
+def test_measuring_turns_off_the_jog_clamp(client):
+    c, ctrl = client
+    c.post("/api/wizard/softlimits_off", json={"confirm": True})
+    c.post("/api/wizard/home")
+    ctrl.grbl_settings[20] = 1  # stale copy claiming soft limits are on
+    assert ctrl.clamp_jog(500, 0, 0) == ((500, 0, 0), [])
+
+
+def test_paper_setup_and_fit(client):
+    c, ctrl = client
+    r = c.post("/api/paper", json={"paper_name": "Custom", "paper_w": 180, "paper_h": 250, "margin": 8}).json
+    assert r["paper"] == {"name": "Custom", "w": 180.0, "h": 250.0, "margin": 8.0}
+    assert c.post("/api/home").json["ok"]
+    assert "Mark the paper" in c.get("/api/paper").json["fit"]["note"]
+    jog_and_wait(c, ctrl, x=10, y=-300)  # front-left corner of the paper
+    assert c.post("/api/origin/set").json["ok"]
+    time.sleep(0.4)
+    fit = c.get("/api/paper").json["fit"]
+    assert fit["checked"] and fit["problems"] == []
+    assert fit["z_problems"]  # pen height not set: pen-up would go above the Z travel
+    assert "Printer setup" in c.post("/api/paper/frame").json["error"]
+    jog_and_wait(c, ctrl, z=-15)
+    assert c.post("/api/wizard/penheight", json={"confirm": True}).json["ok"]
+    time.sleep(0.4)
+    assert c.get("/api/paper").json["fit"]["z_problems"] == []
+    assert c.post("/api/paper/frame").json["ok"]
+    assert ctrl.wait_idle(10)
+    c.post("/api/paper", json={"paper_w": 250})  # wider than the 220 mm X travel
+    fit = c.get("/api/paper").json["fit"]
+    assert fit["problems"]
+    assert not c.post("/api/paper/frame").json["ok"]

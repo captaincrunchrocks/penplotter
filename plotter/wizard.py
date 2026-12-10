@@ -41,6 +41,24 @@ def compute_limits(home: list[float] | None, ends: dict[str, list[float]], pull_
     return {"travel": travel, "settings": values, "problems": problems}
 
 
+def check_manual(values: dict) -> tuple[dict[int, int], list[str]]:
+    """Typed travel values {"130": 205, ...} -> ({130: 205, ...}, problems)."""
+    out: dict[int, int] = {}
+    problems: list[str] = []
+    for axis, key in KEYS.items():
+        raw = values.get(str(key), values.get(key))
+        try:
+            v = int(float(raw))
+        except (TypeError, ValueError):
+            problems.append(f"{axis}: enter a number.")
+            continue
+        if not MIN_TRAVEL[axis] <= v <= MAX_TRAVEL[axis]:
+            problems.append(f"{axis}: {v} mm is outside {MIN_TRAVEL[axis]:g}-{MAX_TRAVEL[axis]:g} mm.")
+            continue
+        out[key] = v
+    return out, problems
+
+
 def pen_room(mpos_z: float, z_travel: float, pen_up_z: float, pen_down_z: float) -> dict:
     """Room above/below the touch point; warnings if pen-up or pen-down can't be reached.
 

@@ -41,7 +41,8 @@
 
 <nav class="tabs">
   <button data-tab="move" class="active">Move</button>
-  <button data-tab="setup">Setup</button>
+  <button data-tab="setup">Printer setup</button>
+  <button data-tab="paper">Paper setup</button>
   <button data-tab="plot">Plot</button>
   <button data-tab="console">Console</button>
   <button data-tab="settings">Settings</button>
@@ -106,10 +107,10 @@
 <!-- ============================== SETUP WIZARD ============================== -->
 <section id="tab-setup" class="tab">
   <div class="card">
-    <h3>Machine setup wizard</h3>
+    <h3>Printer setup: machine limits and pen height</h3>
     <ol class="wzsteps" id="wzList">
       <li data-s="0">Start</li><li data-s="1">Home</li><li data-s="2">X end</li><li data-s="3">Y end</li>
-      <li data-s="4">Z end</li><li data-s="5">Save limits</li><li data-s="6">Pen height</li><li data-s="7">Paper corner</li><li data-s="8">Done</li>
+      <li data-s="4">Z end</li><li data-s="5">Save limits</li><li data-s="6">Pen height</li><li data-s="7">Done</li>
     </ol>
   </div>
 
@@ -155,6 +156,7 @@
         </div>
       </div>
       <div class="wzlive">machine X <b id="wzMx">—</b> Y <b id="wzMy">—</b> Z <b id="wzMz">—</b></div>
+      <div class="wzlive">moved from home so far: <b id="wzMoved">—</b> · soft limits: <b id="wzSoft">—</b></div>
     </div>
     <button id="wzMark" class="primary"></button>
     <p class="wzrec" id="wzAxisRec"></p>
@@ -169,6 +171,16 @@
       <button id="wzRehome" class="primary hidden">Home again</button>
     </div>
     <p class="hint">Saving writes $130 / $131 / $132 and turns soft limits on ($20=1). The machine must then home again, because the X position depends on $130.</p>
+    <details class="wzmanual">
+      <summary>Or type the travel yourself</summary>
+      <p class="hint">Use this if measuring doesn't work. Measure each axis with a ruler from the homed position to about 2 mm before the far end.</p>
+      <div class="form">
+        <label>X travel mm ($130) <input id="wzManX" type="number" step="1" min="50" max="600"></label>
+        <label>Y travel mm ($131) <input id="wzManY" type="number" step="1" min="50" max="600"></label>
+        <label>Z travel mm ($132) <input id="wzManZ" type="number" step="1" min="5" max="100"></label>
+      </div>
+      <button id="wzManSave" class="warn">Save these to the Uno</button>
+    </details>
   </div>
 
   <div class="card wzpanel" data-s="6">
@@ -209,18 +221,9 @@
   </div>
 
   <div class="card wzpanel" data-s="7">
-    <h3>8 · Paper corner (optional)</h3>
-    <p>Lift the pen, then jog the tip over the paper's <b>front-left corner</b> and click <b>Set page origin here</b>. Plots are placed from this corner.</p>
-    <div class="row wrap">
-      <button id="wzPenUpBtn" class="ghost">Pen up</button>
-      <button id="wzOrigin" class="warn">Set page origin here</button>
-    </div>
-    <p class="wzrec" id="wzOriginRec"></p>
-  </div>
-
-  <div class="card wzpanel" data-s="8">
     <h3>Done</h3>
     <p id="wzSummary"></p>
+    <p>Next: open <b>Paper setup</b> to choose the paper size and mark where the paper is.</p>
     <p class="hint">You can run the wizard again at any time, for example after moving a switch or changing the pen holder.</p>
   </div>
 
@@ -228,6 +231,63 @@
     <span id="wzHint" class="hint"></span>
     <button id="wzBack" class="ghost">Back</button>
     <button id="wzNext">Next</button>
+  </div>
+</section>
+
+<!-- ============================== PAPER SETUP ============================== -->
+<section id="tab-paper" class="tab">
+  <div class="card">
+    <h3>1 · Paper size</h3>
+    <div class="form">
+      <label>Paper
+        <select id="ppPreset">
+          <option value="A4 portrait|210|297">A4 portrait 210 × 297</option>
+          <option value="A5 portrait|148|210">A5 portrait 148 × 210</option>
+          <option value="A5 landscape|210|148">A5 landscape 210 × 148</option>
+          <option value="A6 portrait|105|148">A6 portrait 105 × 148</option>
+          <option value="A6 landscape|148|105">A6 landscape 148 × 105</option>
+          <option value="Letter portrait|215.9|279.4">Letter portrait 216 × 279</option>
+          <option value="Custom">Custom size…</option>
+        </select></label>
+      <label>Width mm (left ↔ right) <input id="ppW" type="number" step="0.5" min="20" max="600"></label>
+      <label>Height mm (front ↕ back) <input id="ppH" type="number" step="0.5" min="20" max="600"></label>
+      <label>Margin mm <input id="ppMargin" type="number" step="1" min="0" max="50"></label>
+    </div>
+    <button id="ppSave" class="primary">Save paper</button>
+    <span class="hint">Nothing is drawn closer than the margin to the paper edge.</span>
+    <canvas id="ppCanvas" class="ppcanvas" height="220"></canvas>
+  </div>
+
+  <div class="card">
+    <h3>2 · Where the paper is on the bed</h3>
+    <ol class="wzcheck">
+      <li>Home the machine (Move tab or Printer setup), then lay the paper on the bed and tape it down.</li>
+      <li>Click <b>Pen up</b>. Jog the pen tip over the paper's <b>front-left corner</b>, then click <b>Mark front-left corner</b>.</li>
+      <li>Optional, for any paper size: jog over the <b>back-right corner</b> and click <b>Use this corner for the size</b>. The width and height are filled in for you.</li>
+      <li>Click <b>Trace the outline</b>: the pen (up) goes round the paper edge so you can check it.</li>
+    </ol>
+    <div class="wzjog">
+      <div class="steps wzsteps-mm">
+        <button data-step="0.1">0.1</button><button data-step="1">1</button>
+        <button data-step="10" class="active">10</button><button data-step="50">50</button><span class="unit">mm</span>
+      </div>
+      <div class="jog">
+        <div class="pad">
+          <span></span><button data-jog="y+">▲<small>back</small></button><span></span>
+          <button data-jog="x-">◀</button><button class="ghost wzCancel">■</button><button data-jog="x+">▶</button>
+          <span></span><button data-jog="y-">▼<small>front</small></button><span></span>
+        </div>
+        <div class="zcol"><button data-jog="z+">Z▲</button><button data-jog="z-">Z▼</button></div>
+      </div>
+      <div class="wzlive">position from the front-left corner: X <b id="ppWx">—</b> Y <b id="ppWy">—</b></div>
+    </div>
+    <div class="row wrap">
+      <button id="ppPenUp" class="ghost">Pen up</button>
+      <button id="ppOrigin" class="warn">Mark front-left corner</button>
+      <button id="ppCorner" class="ghost">Use this corner for the size</button>
+      <button id="ppFrame">Trace the outline</button>
+    </div>
+    <p id="ppFit" class="wzrec"></p>
   </div>
 </section>
 
@@ -246,7 +306,7 @@
       <label class="check"><input id="txtWrap" type="checkbox" checked> Wrap long lines</label>
     </div>
     <button id="txtMake" class="primary">Prepare text</button>
-    <span class="hint">Uses the Page, Margin, Rotate and Draw speed settings below. Letter height = height of a capital letter.
+    <span class="hint">Fits the text inside the paper and margin from Paper setup. Letter height = height of a capital letter.
       English letters, digits and punctuation only.</span>
   </div>
 
@@ -262,22 +322,9 @@
 
   <div class="card">
     <div class="form">
-      <label>Page
-        <select id="optPage">
-          <option value="a5_portrait">A5 portrait 148 × 210</option>
-          <option value="a4_portrait">A4 portrait 210 × 297</option>
-          <option value="a4_rotated">A4 artwork rotated (landscape art on portrait sheet)</option>
-          <option value="a5_landscape">A5 landscape 210 × 148</option>
-          <option value="a5_rotated">A5 artwork rotated (portrait art on landscape sheet)</option>
-          <option value="a6_landscape">A6 landscape 148 × 105</option>
-          <option value="full">Full drawing area</option>
-          <option value="custom">Custom…</option>
-        </select></label>
-      <label class="custom hidden">Width mm <input id="optW" type="number" step="1" value="200"></label>
-      <label class="custom hidden">Height mm <input id="optH" type="number" step="1" value="140"></label>
+      <div class="ppsum">Paper <b id="plotPaper">—</b> <button id="plotPaperBtn" class="ghost">Change</button></div>
       <label>Size
         <select id="optFit"><option value="true">Fit to page</option><option value="false">Actual size</option></select></label>
-      <label>Margin mm <input id="optMargin" type="number" step="1"></label>
       <label>Rotate
         <select id="optRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
       <label class="check"><input id="optMirror" type="checkbox"> Mirror</label>

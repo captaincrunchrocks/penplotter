@@ -12,6 +12,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 from .. import __version__, config
 from ..config import MACHINE_Z
+from ..geometry.pipeline import envelope_problems
 from ..grbl.controller import RT_HOLD, RT_RESET, RT_RESUME, RT_STATUS, Controller, GrblError
 from ..grbl.messages import SETTING_NAMES
 from ..grbl.status import parse_settings_file
@@ -217,6 +218,7 @@ def create_app(
     @app.post("/api/wizard/reset")
     def api_wizard_reset():
         wiz.update(home=None, home_count=-1, ends={}, saved=False)
+        ctrl.measuring = False
         return ok(wizard=_wiz_state())
 
     @app.post("/api/wizard/softlimits_off")
@@ -248,6 +250,7 @@ def create_app(
             return fail(str(exc))
         wiz["home_count"] = ctrl.home_count
         wiz["ends"] = {}
+        ctrl.measuring = True
         return ok(wizard=_wiz_state())
 
     @app.post("/api/wizard/mark")
@@ -269,10 +272,19 @@ def create_app(
     def api_wizard_save():
         if not body().get("confirm"):
             return fail("Confirmation required", 428)
-        st = _wiz_state()
-        if st["problems"]:
-            return fail(" ".join(st["problems"]))
-        for key, value in sorted(st["settings"].items()):
+        from ..wizard import check_manual
+
+        manual = body().get("manual")
+        if manual:
+            values, problems = check_manual(manual)
+            if problems:
+                return fail(" ".join(problems))
+        else:
+            st = _wiz_state()
+            if st["problems"]:
+                return fail(" ".join(st["problems"]))
+            values = st["settings"]
+        for key, value in sorted(values.items()):
             reply = ctrl.command(f"${key}={value}")
             if not reply.ok:
                 ctrl.read_settings()
@@ -282,8 +294,9 @@ def create_app(
         if not reply.ok:
             return fail(f"Limits saved, but turning soft limits on failed: {reply.text}")
         ctrl.homed = False  # X's machine position depends on $130: GRBL must home again
+        ctrl.measuring = False
         wiz.update(saved=True, ends={}, home=None, home_count=-1)
-        return ok(wizard=_wiz_state(), settings={f"${k}": v for k, v in st["settings"].items()},
+        return ok(wizard=_wiz_state(), settings={f"${k}": v for k, v in values.items()},
                   note="Saved to the Uno. Home again so the new limits apply.")
 
     @app.post("/api/wizard/penheight")
@@ -302,6 +315,56 @@ def create_app(
         room = pen_room(mpos[2], float(ctrl.grbl_settings.get(132, MACHINE_Z)), settings.pen_up_z,
                         settings.pen_down_z)
         return ok(room=room, note="Pen-down height stored: Z0 = pen touching the paper.")
+
+    # ------------------------------------------------------------------ paper setup
+    def _paper_fit() -> dict:
+        w, h = settings.paper_w, settings.paper_h
+        travel = _travel()
+        info = {"checked": False, "problems": [], "z_problems": [], "note": ""}
+        if travel and (w > travel[0] + 1e-6 or h > travel[1] + 1e-6):
+            info["problems"].append(f"The paper ({w:g} x {h:g} mm) is bigger than the machine travel "
+                                    f"({travel[0]:g} x {travel[1]:g} mm).")
+        if not ctrl.connected:
+            info["note"] = "Not connected."
+        elif not (ctrl.homing_enabled and ctrl.homed):
+            info["note"] = "Home first: then the app can check the paper position against the machine travel."
+        elif ctrl.wco is None or travel is None:
+            info["note"] = "Machine travel not known yet."
+        elif abs(ctrl.wco[0]) < 1e-6 and abs(ctrl.wco[1]) < 1e-6:
+            info["note"] = "Mark the paper's front-left corner (step 2) so the app can check the paper position."
+        else:
+            info["checked"] = True
+            found = envelope_problems((0.0, w), (0.0, h), (settings.pen_down_z, settings.pen_up_z), ctrl.wco, travel)
+            info["problems"] += [p for p in found if not p.startswith("Z")]
+            if any(p.startswith("Z") for p in found):  # pen height belongs to Printer setup
+                info["z_problems"].append("The pen-up / pen-down heights don't fit the Z travel: set the pen "
+                                          "height in Printer setup (step 7) first.")
+        return info
+
+    @app.get("/api/paper")
+    def api_paper():
+        return ok(paper={"name": settings.paper_name, "w": settings.paper_w, "h": settings.paper_h,
+                         "margin": settings.margin}, fit=_paper_fit())
+
+    @app.post("/api/paper")
+    def api_paper_set():
+        b = body()
+        data = {k: b[k] for k in ("paper_name", "paper_w", "paper_h", "margin") if k in b}
+        notes = settings.update(data)
+        config.save(settings)
+        return ok(paper={"name": settings.paper_name, "w": settings.paper_w, "h": settings.paper_h,
+                         "margin": settings.margin}, fit=_paper_fit(), notes=notes)
+
+    @app.post("/api/paper/frame")
+    def api_paper_frame():
+        fit = _paper_fit()
+        if fit["problems"]:
+            return fail("The paper outline is outside the machine travel: " + "; ".join(fit["problems"]))
+        if fit["z_problems"]:
+            return fail(fit["z_problems"][0])
+        w, h = settings.paper_w, settings.paper_h
+        job = ctrl.start_job(f"Paper outline {w:g} x {h:g} mm", frame_gcode(w, h, settings.pen_up_z))
+        return ok(job=job.to_dict())
 
     @app.post("/api/origin/go")
     def api_origin_go():

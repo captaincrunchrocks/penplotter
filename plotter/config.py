@@ -50,6 +50,11 @@ class Settings:
     jog_feed: float = 1500.0  # mm/min
     jog_feed_z: float = 500.0  # mm/min
 
+    # Paper (set in the Paper setup tab). Width along X (left-right), height along Y (front-back).
+    paper_name: str = "A5 portrait"
+    paper_w: float = 148.0  # mm
+    paper_h: float = 210.0  # mm
+
     # SVG pipeline
     margin: float = 10.0  # mm
     tolerance: float = 0.05  # mm chord tolerance when flattening curves
@@ -86,6 +91,8 @@ class Settings:
         clamp("jog_feed", 50.0, 6000.0)
         clamp("jog_feed_z", 50.0, 1000.0)
         clamp("margin", 0.0, 50.0)
+        clamp("paper_w", 20.0, 600.0)
+        clamp("paper_h", 20.0, 600.0)
         clamp("tolerance", 0.01, 1.0)
         clamp("min_segment", 0.0, 1.0)
         clamp("join_distance", 0.0, 1.0)

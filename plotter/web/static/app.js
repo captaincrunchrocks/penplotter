@@ -40,6 +40,8 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
   if (b.dataset.tab === "settings") { loadConfig(); run(pollUpdate); if (S.state && S.state.connected) loadGrbl(); }
   if (b.dataset.tab === "plot") { loadFiles(); drawPreview(); }
   if (b.dataset.tab === "setup") run(wzEnter);
+  if (b.dataset.tab === "paper") run(ppEnter);
+  if (b.dataset.tab === "plot" && S.cfg.paper_name) $("plotPaper").textContent = paperLabel();
 });
 
 // ------------------------------------------------------------------ live state (SSE)
@@ -82,6 +84,8 @@ function render(st) {
   const m = st.mpos || [null, null, null];
   $("wzMx").textContent = fmt(m[0], 2); $("wzMy").textContent = fmt(m[1], 2); $("wzMz").textContent = fmt(m[2], 2);
   if ($("tab-setup").classList.contains("active")) wzRender();
+  const wp = st.wpos || [null, null, null];
+  $("ppWx").textContent = fmt(wp[0], 1); $("ppWy").textContent = fmt(wp[1], 1);
 
   const j = st.job;
   const active = j && (j.state === "running" || j.state === "paused");
@@ -135,7 +139,7 @@ function jog(dir) {
 document.querySelectorAll("[data-jog]").forEach((b) => b.onclick = () => jog(b.dataset.jog));
 $("jogCancel").onclick = () => run(() => api("POST", "/api/jog/cancel"));
 document.addEventListener("keydown", (e) => {
-  if (!$("tab-move").classList.contains("active") && !$("tab-setup").classList.contains("active")) return;
+  if (!["tab-move", "tab-setup", "tab-paper"].some((id) => $(id).classList.contains("active"))) return;
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
   const map = { ArrowRight: "x+", ArrowLeft: "x-", ArrowUp: "y+", ArrowDown: "y-", PageUp: "z+", PageDown: "z-" };
   if (map[e.key]) { e.preventDefault(); if (!e.repeat) jog(map[e.key]); }
@@ -191,11 +195,10 @@ $("uploadBtn").onclick = () => run(async () => {
   S.file = d.name; $("selectedFile").textContent = d.name; $("prepareBtn").disabled = false;
   toast("Uploaded " + d.name); loadFiles();
 });
-$("optPage").onchange = () => document.querySelectorAll(".custom").forEach((l) => l.classList.toggle("hidden", $("optPage").value !== "custom"));
-function pageOpts() {
-  return { page: $("optPage").value, custom_w: $("optW").value, custom_h: $("optH").value,
-    margin: $("optMargin").value, rotation: $("optRot").value };
+function pageOpts() {  // the paper comes from Paper setup
+  return { page: "custom", custom_w: S.cfg.paper_w, custom_h: S.cfg.paper_h, margin: S.cfg.margin, rotation: $("optRot").value };
 }
+function paperLabel() { return `${S.cfg.paper_name} · ${+S.cfg.paper_w} × ${+S.cfg.paper_h} mm · margin ${+S.cfg.margin} mm`; }
 async function prepareFile(extraWarnings = []) {
   const r = await api("POST", "/api/prepare", {
     file: S.file, ...pageOpts(), fit: $("optFit").value, mirror: $("optMirror").checked, draw_feed: $("optDraw").value,
@@ -264,12 +267,14 @@ function showPrepared(r) {
 }
 function drawPreview() {
   const j = S.prepared, c = $("preview"); if (!j || !c.offsetWidth) return;
-  const W = c.offsetWidth, pw = j.page.width, ph = j.page.height, pad = 14;
-  const scale = (W - 2 * pad) / pw, H = Math.round(ph * scale + 2 * pad);
+  const pw = j.page.width, ph = j.page.height, pad = 14, maxH = 640;
+  const scale = Math.min((c.offsetWidth - 2 * pad) / pw, (maxH - 2 * pad) / ph);
+  const W = c.offsetWidth, H = Math.round(ph * scale + 2 * pad);
   const dpr = window.devicePixelRatio || 1;
   c.width = W * dpr; c.height = H * dpr; c.style.height = H + "px";
   const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const X = (x) => pad + x * scale, Y = (y) => H - pad - y * scale; // work Y up = back at the top
+  const ox = (W - pw * scale) / 2;  // centre the paper when the height limits the size
+  const X = (x) => ox + x * scale, Y = (y) => H - pad - y * scale; // work Y up = back at the top
   g.fillStyle = "#f7f4ec"; g.fillRect(X(0), Y(ph), pw * scale, ph * scale);
   g.lineWidth = 1; g.strokeStyle = "rgba(224,83,63,.55)"; g.setLineDash([3, 3]); g.beginPath();
   for (const [a, b] of j.preview.travel) { g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); }
@@ -357,7 +362,7 @@ async function loadConfig() {
     const v = S.cfg[el.dataset.cfg];
     if (el.type === "checkbox") el.checked = !!v; else el.value = v;
   });
-  $("optMargin").placeholder = S.cfg.margin; $("optDraw").placeholder = S.cfg.draw_feed;
+  $("optDraw").placeholder = S.cfg.draw_feed; $("plotPaper").textContent = paperLabel();
 }
 $("cfgSave").onclick = () => run(async () => {
   const data = {};
@@ -479,7 +484,8 @@ window.addEventListener("beforeunload", (e) => {
 })();
 
 // ------------------------------------------------------------------ setup wizard
-const WZ = { s: 0, d: null, touched: false, origin: false, room: null };
+const WZ = { s: 0, d: null, touched: false, room: null };
+const WZ_LAST = 7;
 const WZ_AXIS = {
   2: { a: "X", title: "3 · X end (gantry)", btn: "Record X end",
     text: "Jog the gantry <b>RIGHT</b> (▶) until it is about <b>2 mm</b> from the right end. Use 10 mm steps, then 1 mm near the end. Don't let it touch the frame." },
@@ -502,7 +508,6 @@ function wzDone(s) {
   if (s >= 2 && s <= 4) return !!d.ends[WZ_AXIS[s].a] || d.saved;
   if (s === 5) return d.saved && !!st.homed;
   if (s === 6) return WZ.touched;
-  if (s === 7) return WZ.origin;
   return false;
 }
 function wzHintFor(s) {
@@ -544,19 +549,24 @@ function wzRender() {
     $("wzRehome").classList.toggle("hidden", !(d.saved && !st.homed));
   }
   $("wzPenTestDown").disabled = !WZ.touched; $("wzPenTestUp").disabled = !WZ.touched;
-  if (s === 8) {
+  if (ax && d.home && st.mpos) {
+    const i = "XYZ".indexOf(ax.a);
+    $("wzMoved").textContent = fmt(Math.abs(st.mpos[i] - d.home[i]), 1) + " mm";
+  } else $("wzMoved").textContent = "—";
+  const soft = Number(d.current[20]) === 1;
+  $("wzSoft").textContent = soft ? "ON (old limits can stop the axis early: go back to Home)" : "off";
+  if (s === WZ_LAST) {
     const c = d.current;
     $("wzSummary").innerHTML = `Travel on the Uno: X <b>${c[130] ?? "—"}</b> · Y <b>${c[131] ?? "—"}</b> · Z <b>${c[132] ?? "—"}</b> mm,
-      soft limits <b>${Number(c[20]) === 1 ? "on" : "off"}</b>.<br>Pen-up <b>${S.cfg.pen_up_z}</b> mm, pen-down <b>${S.cfg.pen_down_z}</b> mm.
-      ${WZ.origin ? "<br>Page origin set." : ""}`;
+      soft limits <b>${Number(c[20]) === 1 ? "on" : "off"}</b>.<br>Pen-up <b>${S.cfg.pen_up_z}</b> mm, pen-down <b>${S.cfg.pen_down_z}</b> mm.`;
   }
   const required = s <= 5;
-  $("wzNext").disabled = s >= 8 || (required && !wzDone(s));
-  $("wzNext").textContent = !required && !wzDone(s) && s < 8 ? "Skip" : "Next";
+  $("wzNext").disabled = s >= WZ_LAST || (required && !wzDone(s));
+  $("wzNext").textContent = !required && !wzDone(s) && s < WZ_LAST ? "Skip" : "Next";
   $("wzBack").disabled = s === 0;
   $("wzHint").textContent = required && !wzDone(s) ? wzHintFor(s) : "";
 }
-function wzGo(s) { WZ.s = Math.max(0, Math.min(8, s)); wzRender(); }
+function wzGo(s) { WZ.s = Math.max(0, Math.min(WZ_LAST, s)); wzRender(); }
 $("wzNext").onclick = () => wzGo(WZ.s + 1);
 $("wzBack").onclick = () => wzGo(WZ.s - 1);
 $("wzList").onclick = (e) => { const li = e.target.closest("li"); if (li) wzGo(+li.dataset.s); };
@@ -592,6 +602,13 @@ $("wzSave").onclick = () => run(async () => {
   const r = await api("POST", "/api/wizard/save", { confirm: true });
   WZ.d = r.wizard; toast(r.note); wzRender();
 });
+$("wzManSave").onclick = () => run(async () => {
+  const m = { 130: $("wzManX").value, 131: $("wzManY").value, 132: $("wzManZ").value };
+  if (!m[130] || !m[131] || !m[132]) throw new Error("Enter all three numbers");
+  if (!await confirmDlg("Save the typed limits to the Uno?", `<p>Writes to EEPROM:<br><b>$130=${esc(m[130])}</b> (X) · <b>$131=${esc(m[131])}</b> (Y) · <b>$132=${esc(m[132])}</b> (Z)<br>and <b>$20=1</b> (soft limits on).</p><p>Then home again.</p>`, "Save")) return;
+  const r = await api("POST", "/api/wizard/save", { confirm: true, manual: m });
+  WZ.d = r.wizard; toast(r.note); wzRender();
+});
 $("wzRehome").onclick = () => run(async () => { toast("Homing… Z first, then X and Y"); await api("POST", "/api/home"); toast("Homed with the new limits"); await wzLoad(); });
 $("wzTouch").onclick = () => run(async () => {
   if (!await confirmDlg("Store the pen-down height?", "<p>The pen tip must <b>just touch</b> the paper. This stores Z0 (G54) in the Uno's EEPROM.</p>", "Store")) return;
@@ -612,8 +629,74 @@ $("wzPenSave").onclick = () => run(async () => {
 });
 $("wzPenTestDown").onclick = () => run(() => api("POST", "/api/pen/down"));
 $("wzPenTestUp").onclick = () => run(() => api("POST", "/api/pen/up"));
-$("wzPenUpBtn").onclick = () => run(() => api("POST", "/api/pen/up"));
-$("wzOrigin").onclick = () => run(async () => {
-  if (!await confirmDlg("Set page origin here?", "<p>The pen tip must be over the <b>front-left corner</b> of the paper. This stores X0 Y0 (G54) in the Uno's EEPROM.</p>", "Set origin")) return;
-  const r = await api("POST", "/api/origin/set"); WZ.origin = true; $("wzOriginRec").textContent = "Page origin set."; toast(r.note); wzRender();
+
+// ------------------------------------------------------------------ paper setup
+const PP = { fit: null };
+async function ppEnter() {
+  const r = await api("GET", "/api/paper");
+  ppShow(r.paper, r.fit);
+}
+function ppShow(paper, fit) {
+  S.cfg.paper_name = paper.name; S.cfg.paper_w = paper.w; S.cfg.paper_h = paper.h; S.cfg.margin = paper.margin;
+  $("ppW").value = paper.w; $("ppH").value = paper.h; $("ppMargin").value = paper.margin;
+  const opt = [...$("ppPreset").options].find((o) => o.value.split("|")[0] === paper.name);
+  $("ppPreset").value = opt ? opt.value : "Custom";
+  ppFit(fit); ppDraw();
+}
+function ppFit(fit) {
+  PP.fit = fit; const el = $("ppFit");
+  if (!fit) { el.textContent = ""; return; }
+  const all = fit.problems.concat(fit.z_problems || []);
+  if (all.length) { el.innerHTML = all.map((p) => `<div class="wzwarn">✕ ${esc(p)}</div>`).join(""); return; }
+  el.textContent = fit.checked ? "✓ The paper fits inside the machine travel from this corner." : (fit.note || "");
+}
+function ppDraw() {
+  const c = $("ppCanvas"), W = c.width = c.offsetWidth || 600, H = c.height = 220, g = c.getContext("2d");
+  const pw = +$("ppW").value || 1, ph = +$("ppH").value || 1, m = +$("ppMargin").value || 0;
+  const s = Math.min((W - 40) / pw, (H - 30) / ph), x0 = (W - pw * s) / 2, y0 = 12;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = "#f7f4ec"; g.fillRect(x0, y0, pw * s, ph * s);
+  g.setLineDash([5, 4]); g.strokeStyle = "#e0533f"; g.strokeRect(x0 + m * s, y0 + m * s, (pw - 2 * m) * s, (ph - 2 * m) * s); g.setLineDash([]);
+  g.fillStyle = "#1f2a44"; g.beginPath(); g.arc(x0, y0 + ph * s, 5, 0, 7); g.fill();
+  g.fillStyle = "#9aa0a6"; g.font = "12px system-ui";
+  g.fillText("back", x0 + pw * s / 2 - 14, y0 + 14);
+  g.fillText("origin (front-left)", x0 + 8, y0 + ph * s - 6);
+  g.fillText(`${pw} × ${ph} mm, drawing area ${Math.max(pw - 2 * m, 0)} × ${Math.max(ph - 2 * m, 0)} mm`, 8, H - 4);
+}
+$("ppPreset").onchange = () => {
+  const [name, w, h] = $("ppPreset").value.split("|");
+  if (w) { $("ppW").value = w; $("ppH").value = h; }
+  ppDraw();
+};
+["ppW", "ppH", "ppMargin"].forEach((id) => $(id).oninput = () => {
+  if (id !== "ppMargin") $("ppPreset").value = "Custom";
+  ppDraw();
 });
+async function ppSave() {
+  const v = $("ppPreset").value, name = v === "Custom" ? "Custom" : v.split("|")[0];
+  const r = await api("POST", "/api/paper", { paper_name: name, paper_w: $("ppW").value, paper_h: $("ppH").value, margin: $("ppMargin").value });
+  ppShow(r.paper, r.fit);
+  $("plotPaper").textContent = paperLabel();
+  toast(r.notes && r.notes.length ? "Saved (adjusted: " + r.notes.join("; ") + ")" : "Paper saved");
+}
+$("ppSave").onclick = () => run(ppSave);
+$("ppPenUp").onclick = () => run(() => api("POST", "/api/pen/up"));
+$("ppOrigin").onclick = () => run(async () => {
+  if (!await confirmDlg("Mark the front-left corner here?", "<p>The pen tip must be over the paper's <b>front-left corner</b>. This stores X0 Y0 (G54) in the Uno's EEPROM. Every plot is placed from this corner.</p>", "Mark corner")) return;
+  const r = await api("POST", "/api/origin/set"); toast(r.note);
+  setTimeout(() => run(ppEnter), 600);
+});
+$("ppCorner").onclick = () => run(async () => {
+  const st = S.state || {};
+  if (st.state !== "Idle" || !st.wpos) throw new Error("Wait until the machine has stopped.");
+  const w = Math.round(st.wpos[0] * 2) / 2, h = Math.round(st.wpos[1] * 2) / 2;
+  if (w < 20 || h < 20) throw new Error(`The pen is ${fmt(st.wpos[0], 1)} × ${fmt(st.wpos[1], 1)} mm from the front-left corner. Mark the front-left corner first, then jog to the back-right corner.`);
+  if (!await confirmDlg("Use this corner for the paper size?", `<p>Paper size: <b>${w} × ${h} mm</b> (width × height).</p>`, "Use it")) return;
+  $("ppPreset").value = "Custom"; $("ppW").value = w; $("ppH").value = h;
+  await ppSave();
+});
+$("ppFrame").onclick = () => run(async () => {
+  if (!await confirmDlg("Trace the paper outline?", `<p>The pen goes up, then round the edge of the paper (${+S.cfg.paper_w} × ${+S.cfg.paper_h} mm) from the front-left corner. Hands clear of the gantry.</p>`, "Trace")) return;
+  await api("POST", "/api/paper/frame"); toast("Tracing the paper outline, pen up");
+});
+$("plotPaperBtn").onclick = () => document.querySelector('.tabs button[data-tab="paper"]').click();

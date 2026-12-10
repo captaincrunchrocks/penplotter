@@ -130,6 +130,7 @@ class Controller:
         self.last_error: str = ""
         self.banner = ""
         self.grbl_settings: dict[int, float] = {}
+        self.measuring = False  # setup wizard is measuring travel: never shorten jogs
         self.home_count = 0  # bumped on every successful $H (the setup wizard checks it)
         self.job: Job | None = None
         self.max_inflight_seen = 0
@@ -572,7 +573,7 @@ class Controller:
         travel known ($130-$132) and the machine is idle (while moving, MPos is not the jog's start).
         """
         g = self.grbl_settings
-        if not (self.homed and int(g.get(20, 0)) == 1 and all(k in g for k in (130, 131, 132))):
+        if self.measuring or not (self.homed and int(g.get(20, 0)) == 1 and all(k in g for k in (130, 131, 132))):
             return (dx, dy, dz), []
         # Use a fresh report: the cached one can be from before homing or the last jog.
         if not self.wait_status(lambda s: True, 1.0) or self.state != "Idle" or self.mpos is None:

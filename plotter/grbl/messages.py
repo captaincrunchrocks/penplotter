@@ -17,7 +17,8 @@ ERRORS: dict[int, str] = {
     12: "Step rate above 30 kHz: lower the max rate.",
     13: "Safety door open.",
     14: "Build info or startup line too long.",
-    15: "Jog target is outside the machine travel.",
+    15: "Jog refused: it goes past the soft limits ($20=1 with the travel in $130-$132). "
+        "If the machine can really go further, turn soft limits off ($20=0) and measure the travel in Printer setup.",
     16: "Invalid jog command.",
     17: "Laser mode needs PWM output.",
     20: "Unsupported or invalid G-code command.",
