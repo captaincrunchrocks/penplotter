@@ -414,8 +414,11 @@ def create_app(
         travel = _travel()
         info = {"checked": False, "problems": [], "z_problems": [], "note": ""}
         if travel and (w > travel[0] + 1e-6 or h > travel[1] + 1e-6):
-            info["problems"].append(f"The paper ({w:g} x {h:g} mm) is bigger than the machine travel "
-                                    f"({travel[0]:g} x {travel[1]:g} mm).")
+            info["problems"].append(
+                f"The paper ({w:g} x {h:g} mm, width along X x depth along Y) is bigger than the machine "
+                f"travel stored on the Uno ({travel[0]:g} x {travel[1]:g} mm, $130 x $131). If the machine "
+                "really reaches further, check steps/mm with the ruler check in Printer setup, step 1, then "
+                "measure the limits again.")
         if not ctrl.connected:
             info["note"] = "Not connected."
         elif not (ctrl.homing_enabled and ctrl.homed):
@@ -427,7 +430,27 @@ def create_app(
         else:
             info["checked"] = True
             found = envelope_problems((0.0, w), (0.0, h), (settings.pen_down_z, settings.pen_up_z), ctrl.wco, travel)
-            info["problems"] += [p for p in found if not p.startswith("Z")]
+            xy = [p for p in found if not p.startswith("Z")]
+            info["problems"] += [p if p.endswith(".") else p + "." for p in xy]
+            cx, cy = ctrl.wco[0], ctrl.wco[1]
+            info["corner"] = [round(cx, 1), round(cy, 1)]
+            if xy and travel:
+                # Front-left corner should be near X's left end (machine X near -travel, X homes left)
+                # and near Y's front end (machine Y near -travel, Y homes back).
+                hints = []
+                if cx > -travel[0] / 2:
+                    hints.append(f"X {cx:.1f} is in the RIGHT half of the X travel (left end = {-travel[0]:g}, "
+                                 "right end = 0)")
+                if cy > -travel[1] / 2:
+                    hints.append(f"Y {cy:.1f} is in the BACK half of the Y travel (front end = {-travel[1]:g}, "
+                                 "back end = 0)")
+                if hints:
+                    info["problems"].append(
+                        "The front-left corner was marked at machine " + " and ".join(hints) + ". The paper's "
+                        "front-left corner should be near the X switch side and the front. If the pen really "
+                        "was over the front-left corner, GRBL's direction or homing settings ($3 / $23) don't "
+                        "match the machine: check that the gantry goes LEFT and the head goes BACK when homing, "
+                        "and that the right arrow makes machine X go up towards 0.")
             if any(p.startswith("Z") for p in found):  # pen height belongs to Printer setup
                 info["z_problems"].append("The pen-up / pen-down heights don't fit the Z travel: set the pen "
                                           "height in Printer setup (step 7) first.")
@@ -451,7 +474,7 @@ def create_app(
     def api_paper_frame():
         fit = _paper_fit()
         if fit["problems"]:
-            return fail("The paper outline is outside the machine travel: " + "; ".join(fit["problems"]))
+            return fail("Can't trace the outline. " + " ".join(fit["problems"]))
         if fit["z_problems"]:
             return fail(fit["z_problems"][0])
         w, h = settings.paper_w, settings.paper_h

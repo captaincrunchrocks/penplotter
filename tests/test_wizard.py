@@ -199,3 +199,17 @@ def test_steps_preset_and_ruler_calibration(client):
     assert not ctrl.homed and r["wizard"]["home"] is None
     bad = c.post("/api/wizard/calibrate", json={"axis": "X", "commanded": 100, "measured": 1, "confirm": True})
     assert not bad.json["ok"]
+
+
+def test_paper_corner_marked_at_wrong_end_explains_why(client):
+    c, ctrl = client
+    c.post("/api/paper", json={"paper_name": "A5 landscape", "paper_w": 210, "paper_h": 148, "margin": 10})
+    assert c.post("/api/home").json["ok"] and ctrl.wait_idle(10)
+    jog_and_wait(c, ctrl, x=210, y=-20)  # right end, near the back: wrong corner
+    assert c.post("/api/origin/set").json["ok"]
+    time.sleep(0.4)
+    fit = c.get("/api/paper").json["fit"]
+    text = " ".join(fit["problems"])
+    assert "RIGHT half" in text and "BACK half" in text and "$3 / $23" in text
+    err = c.post("/api/paper/frame").json["error"]
+    assert err.startswith("Can't trace the outline.") and ".;" not in err
