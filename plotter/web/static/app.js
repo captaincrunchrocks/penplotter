@@ -209,9 +209,13 @@ function pageOpts() {  // the paper comes from Paper setup
   return { page: "custom", custom_w: S.cfg.paper_w, custom_h: S.cfg.paper_h, margin: S.cfg.margin, rotation: $("optRot").value };
 }
 function paperLabel() { return `${S.cfg.paper_name} · ${+S.cfg.paper_w} × ${+S.cfg.paper_h} mm · margin ${+S.cfg.margin} mm`; }
+const isTextFile = (name) => /^text_/.test(name || "");
 async function prepareFile(extraWarnings = []) {
+  // Typed-text files are already laid out on a page-sized sheet: always actual size, never mirrored.
+  const text = isTextFile(S.file);
   const r = await api("POST", "/api/prepare", {
-    file: S.file, ...pageOpts(), fit: $("optFit").value, mirror: $("optMirror").checked, draw_feed: $("optDraw").value,
+    file: S.file, ...pageOpts(), fit: text ? "false" : $("optFit").value, mirror: text ? false : $("optMirror").checked,
+    draw_feed: $("optDraw").value,
   });
   showPrepared(r);
   if (extraWarnings.length) $("warnings").innerHTML = extraWarnings.map((w) => `<li>${esc(w)}</li>`).join("") + $("warnings").innerHTML;
@@ -244,7 +248,6 @@ $("txtMake").onclick = () => run(async () => {
   try {
     const r = await api("POST", "/api/text", { ...t, ...pageOpts() });
     S.file = r.name; $("selectedFile").textContent = r.name; $("prepareBtn").disabled = false;
-    $("optFit").value = "false"; $("optMirror").checked = false;  // the text file is already page-sized
     loadFiles();
     await prepareFile(r.warnings);
   } finally { $("txtMake").disabled = false; $("txtMake").textContent = "Prepare text"; }
@@ -275,31 +278,84 @@ function showPrepared(r) {
   drawPreview();
   if (S.state) render(S.state);
 }
-function drawPreview() {
-  const j = S.prepared, c = $("preview"); if (!j || !c.offsetWidth) return;
-  const pw = j.page.width, ph = j.page.height, pad = 14, maxH = 640;
-  const scale = Math.min((c.offsetWidth - 2 * pad) / pw, (maxH - 2 * pad) / ph);
-  const W = c.offsetWidth, H = Math.round(ph * scale + 2 * pad);
-  const dpr = window.devicePixelRatio || 1;
+function jobBounds(j) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of j.preview.draw) for (const [x, y] of p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return x0 === Infinity ? null : [x0, y0, x1, y1];
+}
+function outsidePaper(j) {  // mm the drawing sticks out past each paper edge
+  const b = jobBounds(j); if (!b) return [];
+  const pw = j.page.width, ph = j.page.height, out = [], e = 0.05;
+  if (b[0] < -e) out.push(`left ${(-b[0]).toFixed(1)} mm`);
+  if (b[2] > pw + e) out.push(`right ${(b[2] - pw).toFixed(1)} mm`);
+  if (b[1] < -e) out.push(`front ${(-b[1]).toFixed(1)} mm`);
+  if (b[3] > ph + e) out.push(`back ${(b[3] - ph).toFixed(1)} mm`);
+  return out;
+}
+// Draw the paper (true proportions), its margin, the pen lines and pen-up moves on a canvas.
+function drawJob(c, j, maxH, showTravel = true) {
+  if (!j || !c.offsetWidth) return;
+  const pw = j.page.width, ph = j.page.height, pad = 16, m = +(j.margin ?? S.cfg.margin ?? 0);
+  const b = jobBounds(j) || [0, 0, pw, ph];  // view = paper + anything sticking out of it
+  const vx0 = Math.min(0, b[0]), vy0 = Math.min(0, b[1]), vx1 = Math.max(pw, b[2]), vy1 = Math.max(ph, b[3]);
+  const vw = vx1 - vx0, vh = vy1 - vy0;
+  const scale = Math.min((c.offsetWidth - 2 * pad) / vw, (maxH - 2 * pad) / vh);
+  const W = c.offsetWidth, H = Math.round(vh * scale + 2 * pad), dpr = window.devicePixelRatio || 1;
   c.width = W * dpr; c.height = H * dpr; c.style.height = H + "px";
-  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const ox = (W - pw * scale) / 2;  // centre the paper when the height limits the size
-  const X = (x) => ox + x * scale, Y = (y) => H - pad - y * scale; // work Y up = back at the top
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const ox = (W - vw * scale) / 2;
+  const X = (x) => ox + (x - vx0) * scale, Y = (y) => H - pad - (y - vy0) * scale;  // back of the paper at the top
   g.fillStyle = "#f7f4ec"; g.fillRect(X(0), Y(ph), pw * scale, ph * scale);
-  g.lineWidth = 1; g.strokeStyle = "rgba(224,83,63,.55)"; g.setLineDash([3, 3]); g.beginPath();
-  for (const [a, b] of j.preview.travel) { g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); }
-  g.stroke(); g.setLineDash([]);
-  g.strokeStyle = "#1f2a44"; g.lineWidth = Math.max(0.8, 0.4 * scale); g.lineJoin = "round"; g.beginPath();
-  for (const p of j.preview.draw) { g.moveTo(X(p[0][0]), Y(p[0][1])); for (let i = 1; i < p.length; i++) g.lineTo(X(p[i][0]), Y(p[i][1])); }
-  g.stroke();
+  g.strokeStyle = "#b9b2a0"; g.lineWidth = 1; g.strokeRect(X(0), Y(ph), pw * scale, ph * scale);
+  if (m > 0 && 2 * m < Math.min(pw, ph)) {
+    g.setLineDash([4, 4]); g.strokeStyle = "rgba(120,140,200,.6)";
+    g.strokeRect(X(m), Y(ph - m), (pw - 2 * m) * scale, (ph - 2 * m) * scale); g.setLineDash([]);
+  }
+  if (showTravel) {
+    g.lineWidth = 1; g.strokeStyle = "rgba(224,83,63,.55)"; g.setLineDash([3, 3]); g.beginPath();
+    for (const [a, q] of j.preview.travel) { g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(q[0]), Y(q[1])); }
+    g.stroke(); g.setLineDash([]);
+  }
+  g.lineWidth = Math.max(0.8, 0.4 * scale); g.lineJoin = "round"; g.lineCap = "round";
+  const pass = (style, clipPaper) => {
+    g.save(); g.beginPath();
+    if (clipPaper) g.rect(X(0), Y(ph), pw * scale, ph * scale);
+    else { g.rect(0, 0, W, H); g.rect(X(0), Y(ph), pw * scale, ph * scale); }
+    g.clip("evenodd"); g.strokeStyle = style; g.beginPath();
+    for (const p of j.preview.draw) { g.moveTo(X(p[0][0]), Y(p[0][1])); for (let i = 1; i < p.length; i++) g.lineTo(X(p[i][0]), Y(p[i][1])); }
+    g.stroke(); g.restore();
+  };
+  pass("#1f2a44", true);   // on the paper
+  pass("#e0533f", false);  // off the paper: red
   g.fillStyle = "#e0533f"; g.beginPath(); g.arc(X(0), Y(0), 4, 0, 7); g.fill();
-  g.fillStyle = "#9aa0a6"; g.font = "11px system-ui"; g.fillText("origin (front-left)", X(0) + 6, Y(0) - 4);
+  g.fillStyle = "#9aa0a6"; g.font = "11px system-ui";
+  g.fillText("origin (front-left)", X(0) + 6, Y(0) + 14 < H ? Y(0) + 14 : Y(0) - 4);
+  g.fillText(`${+pw.toFixed(1)} × ${+ph.toFixed(1)} mm`, X(0) + 4, Y(ph) - 4 > 10 ? Y(ph) - 4 : Y(ph) + 12);
+}
+function drawPreview() {
+  const j = S.prepared; if (!j) return;
+  drawJob($("preview"), j, 640);
+  const out = outsidePaper(j);
+  $("prevOut").textContent = out.length ? `✕ The drawing goes past the paper (${out.join(", ")}). Shown in red. Use "Fit to page" or a smaller size.` : "";
+  $("prevOut").classList.toggle("hidden", !out.length);
 }
 window.addEventListener("resize", drawPreview);
 $("startBtn").onclick = () => run(async () => {
   const j = S.prepared;
-  if (!await confirmDlg("Start plotting?", `<p><b>${esc(j.source)}</b> — about ${hms(j.stats.seconds)}.</p>
-     <p>Paper in place, origin and pen height set, hands clear of the gantry. The red STOP button stops safely.</p>`, "Start")) return;
+  const pw = +S.cfg.paper_w, ph = +S.cfg.paper_h;
+  if (Math.abs(j.page.width - pw) > 0.5 || Math.abs(j.page.height - ph) > 0.5) {
+    const turned = Math.abs(j.page.width - ph) <= 0.5 && Math.abs(j.page.height - pw) <= 0.5;
+    if (!turned) throw new Error(`This job was prepared for ${+j.page.width.toFixed(1)} × ${+j.page.height.toFixed(1)} mm paper, `
+      + `but Paper setup now says ${pw} × ${ph} mm. Click Prepare again.`);
+  }
+  const out = outsidePaper(j);
+  const dlg = confirmDlg("Check the plot on the paper", `<canvas id="dlgPrev" class="dlgprev"></canvas>
+     <p><b>${esc(j.source)}</b> on <b>${esc(S.cfg.paper_name)}</b> (${+j.page.width.toFixed(1)} × ${+j.page.height.toFixed(1)} mm) — about <b>${hms(j.stats.seconds)}</b>.</p>
+     ${out.length ? `<p class="wzwarn">The drawing goes past the paper: ${esc(out.join(", "))} (red). The pen would draw off the paper.</p>` : ""}
+     <p>Paper in place, origin marked at its front-left corner, pen height set, hands clear. The red STOP button stops safely.</p>`,
+    out.length ? "Plot anyway" : "OK, start plotting");
+  drawJob($("dlgPrev"), j, 360, false);
+  if (!await dlg) return;
   await api("POST", "/api/job/start", { id: j.id }); toast("Job started");
 });
 $("frameBtn").onclick = () => run(async () => { await api("POST", "/api/job/frame", { id: S.prepared.id }); toast("Tracing the page outline, pen up"); });

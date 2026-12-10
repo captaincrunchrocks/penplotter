@@ -153,3 +153,6 @@ textarea { width: 100%; background: #111316; color: var(--ink); border: 1px soli
 .wzruler input { width: 5em; }
 .undobar { bottom: 64px; display: flex; gap: 12px; align-items: center; }
 .undobar button { padding: 4px 12px; }
+.lg.marg { background: none; border-top: 2px dashed rgba(120,140,200,.8); height: 0; }
+.lg.off { background: #e0533f; }
+.dlgprev { width: 100%; display: block; background: #0d0f12; border-radius: 8px; }
