@@ -396,7 +396,7 @@ $("applyDefaults").onclick = () => run(async () => {
   if (!d.changes.length) { toast("GRBL already matches arduino/grbl_settings.txt"); return; }
   const rows = d.changes.map((c) => `<tr><td>$${c.key}</td><td>${c.from ?? "—"} → <b>${esc(c.to)}</b></td><td>${esc(c.name)}</td></tr>`).join("");
   if (!await confirmDlg(`Write ${d.changes.length} setting(s) to EEPROM?`,
-      `<table>${rows}</table><p class="hint">Not touched: ${d.kept.map((k) => "$" + k).join(", ")} (direction mask, soft limits, homing: set these yourself during bring-up).</p>`, "Write settings")) return;
+      `<table>${rows}</table><p class="hint">Not touched: ${d.kept.map((k) => "$" + k).join(", ")} (direction mask, soft limits and homing are set during bring-up; steps/mm and travel are kept once measured in Printer setup).</p>`, "Write settings")) return;
   const r = await api("POST", "/api/grbl/defaults", { confirm: true });
   const bad = r.results.filter((x) => !x.ok);
   toast(bad.length ? `${bad.length} setting(s) failed: see Console` : "Plotter defaults written", bad.length > 0);

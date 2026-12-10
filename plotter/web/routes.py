@@ -34,6 +34,8 @@ STATIC = Path(__file__).parent / "static"
 # Settings that "Apply plotter defaults" never overwrites: they are set during bring-up
 # and differ per machine (direction mask) or per stage (homing / soft limits).
 KEEP_MACHINE_VALUE = {3, 20, 22}
+# Measured / calibrated per machine (Printer setup): kept unless they are still GRBL's factory value.
+GRBL_FACTORY = {100: 250.0, 101: 250.0, 102: 250.0, 130: 200.0, 131: 200.0, 132: 200.0}
 
 
 def create_app(
@@ -542,13 +544,15 @@ def create_app(
             cur = current.get(key)
             if key in KEEP_MACHINE_VALUE:
                 continue
+            if key in GRBL_FACTORY and cur is not None and abs(cur - GRBL_FACTORY[key]) > 1e-6:
+                continue  # already measured or calibrated: don't undo it
             if cur is None or abs(cur - value) > 1e-6:
                 diff.append({"key": key, "from": cur, "to": text, "name": SETTING_NAMES.get(key, "")})
         return diff
 
     @app.get("/api/grbl/defaults")
     def api_grbl_defaults_preview():
-        return ok(changes=_defaults_diff(), kept=sorted(KEEP_MACHINE_VALUE))
+        return ok(changes=_defaults_diff(), kept=sorted(KEEP_MACHINE_VALUE | set(GRBL_FACTORY)))
 
     @app.post("/api/grbl/defaults")
     def api_grbl_defaults_apply():

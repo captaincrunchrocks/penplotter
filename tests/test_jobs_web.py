@@ -108,3 +108,16 @@ def test_envelope_is_advisory_without_homing(client):
     shutil.copy(files / "first_plot_star.svg", config.data_dir() / "uploads" / "star.svg")
     r = c.post("/api/prepare", json={"file": "star.svg", "page": "a6_landscape"}).json
     assert r["envelope"]["checked"] is False and r["envelope"]["advisory"]
+
+
+def test_apply_defaults_keeps_measured_travel_and_calibrated_steps(client):
+    c, ctrl, _ = client
+    c.post("/api/connect", json={"port": "SIM"})
+    for line in ("$100=81.6", "$131=241", "$110=500", "$120=10"):
+        ctrl.command(line)
+    keys = {ch["key"] for ch in c.get("/api/grbl/defaults").json["changes"]}
+    assert 100 not in keys and 131 not in keys  # measured: kept
+    assert {101, 102, 130, 132, 110, 120} <= keys  # still factory: replaced
+    assert c.post("/api/grbl/defaults", json={"confirm": True}).json["ok"]
+    s = ctrl.read_settings()
+    assert s[100] == 81.6 and s[131] == 241 and s[110] == 3000 and s[120] == 500
