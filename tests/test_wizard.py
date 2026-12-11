@@ -176,7 +176,7 @@ def test_steps_preset_and_ruler_calibration(client):
     assert r["ok"] and r["wizard"]["steps_warnings"] == []
     g = ctrl.grbl_settings
     assert (g[100], g[101], g[102]) == (80.0, 80.0, 50.93)
-    assert (g[130], g[131], g[132]) == (220, 330, 32)  # raised so homing can reach the switches
+    assert (g[130], g[131], g[132]) == (330, 220, 32)  # raised so homing can reach the switches
     assert not ctrl.homed
 
     # Ruler check: soft limits on -> 409, then off, home, move X 100 mm away from its switch.

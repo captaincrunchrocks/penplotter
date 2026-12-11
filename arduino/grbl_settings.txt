@@ -80,8 +80,9 @@ $122=300.000
 # TODO(owner): Z acceleration.
 
 # --- Max travel, mm ---
-# X = left-right (gantry, two motors), Y = front-back (head along the gantry).
-# TODO(owner): 220 / 330 are the frame labels, not measured. Measure (commissioning Stage 6) and record here.
-$130=220.000
-$131=330.000
+# Rebuild (11 Dec 2026): X = left-right (head along the gantry), Y = front-back (gantry, two motors).
+# TODO(owner): about 330 / 220 from the old frame labels, not measured. Measure in Printer setup and record here.
+# Only valid once the plugs match docs/commissioning.md (head on X, gantry on Y + A).
+$130=330.000
+$131=220.000
 $132=32.000

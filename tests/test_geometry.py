@@ -65,7 +65,8 @@ def test_a5_portrait_fits_and_larger_pages_are_refused():
     assert (p.width, p.height, p.extra_rotation) == (148, 210, 0)
     assert page_spec("custom", 148, 210).height == 210
     with pytest.raises(ValueError):
-        page_spec("custom", 297, 210)  # A4 landscape is wider than the X travel
+        page_spec("custom", 210, 297)  # A4 portrait is deeper than the Y (gantry) travel
+    assert page_spec("custom", 297, 210).width == 297  # A4 landscape fits the 330 x 220 rebuild
 
 
 def test_mirror():

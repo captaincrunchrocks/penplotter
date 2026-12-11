@@ -98,7 +98,7 @@ uint8_t grblDirMask() {
 void printHelp() {
   Serial.println(F("Commands: x+ x- y+ y- z+ z- (10 mm) | x+25 etc. (max 50 mm) | s status | w watch switches"));
   Serial.println(F("          ix iy iz flip direction | m8 m16 microstepping | on | off (pen drops!) | h help"));
-  Serial.println(F("Expected: x+ = gantry RIGHT (both ends together), y+ = head AWAY from you, z+ = pen slide UP"));
+  Serial.println(F("Expected: x+ = head RIGHT, y+ = gantry AWAY from you (both ends together), z+ = pen slide UP"));
   Serial.println(F("Any key + Enter stops a move."));
 }
 

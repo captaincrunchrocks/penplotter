@@ -11,14 +11,35 @@ Write your measurements in the **Record sheet** at the end. The software uses th
 
 ---
 
-## Axis layout (from the machine photos, 9 Dec 2026)
+## Axis layout (rebuild, from the machine photos of 11 Dec 2026)
 
 Switch positions diagram: [limit_switches.svg](limit_switches.svg)
 
-Stand at the front: the side with the electronics and the Y motor.
+**Front** = the side you sit at (the paper marked "Front" in the photos). **Left** = the paper marked "Left". The electronics now sit on the **right** side.
 
-| Axis | What moves | Motors → shield socket | Travel (frame labels, TODO(owner): measure) | Switch |
+What moves where (seen in the photos):
+
+| Part | Moves | Motors | Switch | Homes towards |
 |---|---|---|---|---|
+| **Head** (pen) | **left ↔ right**, along the gantry | **one**, at the gantry's left end | black micro switch on the gantry's **right** end block; the head presses it | **right** |
+| **Gantry** (the bar across the bed) | **front ↔ back** | **two**, at the back-left and back-right corners, belts down both side rails | red micro switch on the **right** rail, **front** end; the gantry's right carriage presses it | **front** |
+| **Pen slide** | up ↕ down | one | TODO(owner): confirm it is still at the top of the slide | up |
+
+The app always uses **X = left ↔ right (+ = right)**, **Y = front ↔ back (+ = back, away from you)**, **Z + = up**. For this build that means:
+
+| Axis | Part | Shield socket | Switch pins | Homing | Travel |
+|---|---|---|---|---|---|
+| **X** | head | **X** | head switch → **X−** (D9) | + (right) | about 330 mm (TODO(owner): measure in Printer setup) |
+| **Y** | gantry | **Y**, second gantry motor → **A**, A-clone jumpers on the **Y** row | gantry switch → **Y−** (D10) | − (front) | about 220 mm (TODO(owner): measure) |
+| **Z** | pen slide | **Z** | **SpnEn** (D12) | + (up) | 32 mm |
+
+Homing mask for this layout: `$23=2` (only Y's bit set). The switch wire follows its axis: if the motor plugs are swapped, the switch wires must be swapped too.
+
+**TODO(owner), not confirmed yet:** whether the plugs already match the table. Test with power on, no homing, 10 mm steps: **▶ must move the head right** and **▲ must move the gantry away from you**. If ▶ moves the gantry instead, the axes are swapped: **power off** (shield LEDs out), then move the plugs, the A-clone jumpers and the switch wires to match the table, then set `$3`, `$23`, `$130`/`$131` again.
+
+Before this rebuild (9 Dec 2026), the front was the electronics side, X was the gantry (two motors on X + A, A cloned from the X row), Y was the head, and the switches were X left / Y back (`$23=1`).
+
+---|---|---|---|---|
 | **X** | The whole **gantry**, left ↔ right | **Two**: X-back (back-left corner) → **X**, X-front (front-left corner) → **A** (A copies X through the clone jumpers) | about 220 mm | **right** end (moved 11 Dec 2026; was left), X− pins (D9) |
 | **Y** | The **pen head** along the gantry, front ↔ back | **One**: the motor on the gantry's front end → **Y** | about 330 mm | **front** end of the gantry (moved 11 Dec 2026; was back), Y− pins (D10) |
 | **Z** | The pen slide, up ↕ down | **One** → **Z** | 32 mm | **top**, SpnEn pins (D12) |

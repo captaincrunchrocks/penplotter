@@ -81,7 +81,7 @@ def test_apply_defaults_keeps_direction_and_homing(client):
     r = c.post("/api/grbl/defaults", json={"confirm": True}).json
     assert r["ok"] and all(x["ok"] for x in r["results"])
     s = ctrl.read_settings()
-    assert s[3] == 5 and s[22] == 1 and s[1] == 255 and s[100] == 80 and s[131] == 330
+    assert s[3] == 5 and s[22] == 1 and s[1] == 255 and s[100] == 80 and s[131] == 220
 
 
 def test_out_of_envelope_job_refused(client):

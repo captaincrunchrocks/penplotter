@@ -26,10 +26,11 @@ REPO_ROOT = resource_root()
 GRBL_SETTINGS_FILE = REPO_ROOT / "arduino" / "grbl_settings.txt"
 
 # Machine envelope: $130/$131/$132.
-# X = left-right (gantry, two motors: X socket + A clone), Y = front-back (head along the gantry).
-# TODO(owner): 220 x 330 are the frame labels, not measured travel. Replace with the measured values.
-MACHINE_W = 220.0
-MACHINE_H = 330.0
+# Rebuild (11 Dec 2026): X = left-right (head along the gantry), Y = front-back (gantry, two motors:
+# Y socket + A clone). Only a fallback: the real travel comes from GRBL's $130/$131 (Printer setup).
+# TODO(owner): about 330 x 220 from the old frame labels, not measured travel.
+MACHINE_W = 330.0
+MACHINE_H = 220.0
 MACHINE_Z = 32.0
 
 

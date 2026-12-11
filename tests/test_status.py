@@ -47,6 +47,6 @@ def test_repo_settings_file_is_safe():
     rows = dict(parse_settings_file(GRBL_SETTINGS_FILE.read_text()))
     assert rows[1] == "255", "$1 must be 255: the pen slide drops otherwise"
     assert rows[100] == "80.000" and rows[101] == "80.000" and rows[102] == "50.930"
-    assert (rows[130], rows[131], rows[132]) == ("220.000", "330.000", "32.000")
+    assert (rows[130], rows[131], rows[132]) == ("330.000", "220.000", "32.000")
     assert rows[10] == "3"
     assert rows[32] == "0"
