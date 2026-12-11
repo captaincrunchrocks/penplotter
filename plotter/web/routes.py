@@ -438,8 +438,8 @@ def create_app(
             cx, cy = ctrl.wco[0], ctrl.wco[1]
             info["corner"] = [round(cx, 1), round(cy, 1)]
             if xy and travel:
-                # Front-left corner should be near X's left end (machine X near -travel, X homes left)
-                # and near Y's front end (machine Y near -travel, Y homes back).
+                # Front-left corner should be near X's left end (machine X near -travel) and Y's front
+                # end (machine Y near -travel), wherever the switches are: +X = right, +Y = back.
                 hints = []
                 if cx > -travel[0] / 2:
                     hints.append(f"X {cx:.1f} is in the RIGHT half of the X travel (left end = {-travel[0]:g}, "
@@ -452,8 +452,8 @@ def create_app(
                         "The front-left corner was marked at machine " + " and ".join(hints) + ". The paper's "
                         "front-left corner should be near the X switch side and the front. If the pen really "
                         "was over the front-left corner, GRBL's direction or homing settings ($3 / $23) don't "
-                        "match the machine: check that the gantry goes LEFT and the head goes BACK when homing, "
-                        "and that the right arrow makes machine X go up towards 0.")
+                        "match the machine: check that the right arrow makes machine X go up towards 0, the back "
+                        "arrow makes machine Y go up towards 0, and that each axis homes towards its switch.")
             if any(p.startswith("Z") for p in found):  # pen height belongs to Printer setup
                 info["z_problems"].append("The pen-up / pen-down heights don't fit the Z travel: set the pen "
                                           "height in Printer setup (step 7) first.")

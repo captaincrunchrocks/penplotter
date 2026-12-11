@@ -594,6 +594,13 @@ function wzRender() {
   document.querySelectorAll(".wzpanel").forEach((p) => p.classList.toggle("cur", p.dataset.s.split(",").map(Number).includes(s)));
   $("wzHomingOff").classList.toggle("hidden", !(st.connected && !st.homing_enabled));
   $("wzSoftNote").classList.toggle("hidden", Number(d.current[20]) !== 1);
+  const m23 = d.current[23];
+  if (m23 !== undefined && m23 !== null) {
+    const neg = (bit) => (Number(m23) >> bit) & 1;  // bit set = homes towards minus
+    $("wzHomeDirs").innerHTML = `Z goes <b>${neg(2) ? "down" : "up"}</b> first, then the gantry goes <b>${neg(0) ? "left" : "right"}</b>
+      and the head goes to the <b>${neg(1) ? "front" : "back"}</b>, each to its switch ($23=${Number(m23)}).
+      If an axis moves <b>away</b> from its switch, press STOP and flip that axis's bit in $23.`;
+  }
   $("wzHomeRec").textContent = d.home ? `Homed. Machine position: X ${fmt(d.home[0], 2)}  Y ${fmt(d.home[1], 2)}  Z ${fmt(d.home[2], 2)}` : "";
   const ax = WZ_AXIS[s];
   if (ax) {

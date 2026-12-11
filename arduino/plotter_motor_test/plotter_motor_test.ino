@@ -45,8 +45,9 @@ const uint8_t ENABLE_PIN = 8;
 // Steps per mm at 1/16 microstepping (same values as grbl_settings.txt).
 const float STEPS_PER_MM_16[NUM_AXES] = {80.0, 80.0, 50.93};
 
-// Home direction of each axis: X homes left (-), Y homes back (+), Z homes up (+).
-const int8_t HOME_DIR[NUM_AXES] = {-1, +1, +1};
+// Home direction of each axis: X homes right (+), Y homes front (-), Z homes up (+).
+// (Switches moved 11 Dec 2026; before that X homed left (-) and Y back (+).)
+const int8_t HOME_DIR[NUM_AXES] = {+1, -1, +1};
 
 // Motion: deliberately slow so a mis-wired axis can't do damage.
 const float MAX_SPEED_MM_S[NUM_AXES]   = {15.0, 15.0, 5.0};

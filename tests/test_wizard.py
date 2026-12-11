@@ -213,3 +213,25 @@ def test_paper_corner_marked_at_wrong_end_explains_why(client):
     assert "RIGHT half" in text and "BACK half" in text and "$3 / $23" in text
     err = c.post("/api/paper/frame").json["error"]
     assert err.startswith("Can't trace the outline.") and ".;" not in err
+
+
+def test_wizard_with_switches_at_right_and_front(client):
+    """Layout since 11 Dec 2026: X homes right (+), Y homes front (-), Z up: $23=2."""
+    c, ctrl = client
+    ctrl.command("$23=2")
+    ctrl.read_settings()
+    assert c.post("/api/wizard/softlimits_off", json={"confirm": True}).json["ok"]
+    w = c.post("/api/wizard/home").json["wizard"]
+    assert w["home"] == pytest.approx([-1.0, -329.0, -1.0], abs=0.01)  # right end, front end, top
+    jog_and_wait(c, ctrl, x=-205)  # to the left end
+    jog_and_wait(c, ctrl, y=300)   # to the back end
+    jog_and_wait(c, ctrl, z=-28)
+    for axis in "XYZ":
+        assert c.post("/api/wizard/mark", json={"axis": axis}).json["ok"]
+    w = c.get("/api/wizard").json["wizard"]
+    assert w["problems"] == [] and w["settings"] == {"130": 206, "131": 301, "132": 29}
+    # Ruler check moves away from the switch: X towards minus now, Y towards plus.
+    assert c.post("/api/wizard/testmove", json={"axis": "X", "distance": 5}).json["direction"] == "-"
+    time.sleep(0.3)
+    assert ctrl.wait_idle(10)
+    assert c.post("/api/wizard/testmove", json={"axis": "Y", "distance": 5}).json["direction"] == "+"

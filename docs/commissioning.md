@@ -19,9 +19,11 @@ Stand at the front: the side with the electronics and the Y motor.
 
 | Axis | What moves | Motors → shield socket | Travel (frame labels, TODO(owner): measure) | Switch |
 |---|---|---|---|---|
-| **X** | The whole **gantry**, left ↔ right | **Two**: X-back (back-left corner) → **X**, X-front (front-left corner) → **A** (A copies X through the clone jumpers) | about 220 mm | **left** end, X− pins (D9) |
-| **Y** | The **pen head** along the gantry, front ↔ back | **One**: the motor on the gantry's front end → **Y** | about 330 mm | **back** end of the gantry, Y− pins (D10) |
+| **X** | The whole **gantry**, left ↔ right | **Two**: X-back (back-left corner) → **X**, X-front (front-left corner) → **A** (A copies X through the clone jumpers) | about 220 mm | **right** end (moved 11 Dec 2026; was left), X− pins (D9) |
+| **Y** | The **pen head** along the gantry, front ↔ back | **One**: the motor on the gantry's front end → **Y** | about 330 mm | **front** end of the gantry (moved 11 Dec 2026; was back), Y− pins (D10) |
 | **Z** | The pen slide, up ↕ down | **One** → **Z** | 32 mm | **top**, SpnEn pins (D12) |
+
+Homing: Z up first, then X **right** and Y **front**: `$23=2` (only Y's bit set). On 11 Dec 2026 the X and Y switches were moved to the opposite ends; before that it was X left / Y back, `$23=1`.
 
 Earlier versions of this plan had the two motors on Y. That was wrong for this machine; everything below uses the layout above.
 

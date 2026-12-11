@@ -42,8 +42,9 @@ $21=0
 # Hard limits OFF (switches are only at the home ends)
 $22=0
 # Homing OFF for bring-up. Set $22=1 after directions and switches are verified.
-$23=1
-# Homing direction mask: X homes negative (left), Y positive (back), Z positive (up)
+$23=2
+# Homing direction mask: X homes positive (right), Y negative (front), Z positive (up).
+# Switches moved 11 Dec 2026 (X right end, Y front end of the gantry). Before that: X left, Y back = $23=1.
 $24=100
 # Homing locate feed, mm/min (slow, accurate second touch)
 $25=1000
