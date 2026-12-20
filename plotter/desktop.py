@@ -82,6 +82,9 @@ def main(argv: list[str] | None = None) -> None:
     app, ctrl, settings = build(args.sim, args.sim_speed, update_mode=mode, on_quit=quit_app,
                                 install_root=py_root)
     clients = app.extensions["plotter_clients"]
+    from .pitouch_status import StatusWriter
+
+    pitouch = StatusWriter(ctrl, simulated=args.sim).start()  # Pi Touch status file
     if args.sim:
         try:
             ctrl.connect("SIM")
@@ -120,6 +123,7 @@ def main(argv: list[str] | None = None) -> None:
                 log.warning("Stop on close: %s", exc)
         if ctrl.connected:
             ctrl.disconnect()  # closing the port leaves the motors energised ($1=255)
+        pitouch.stop()
         server.close()
         log.info("A5 Plotter closed.")
 

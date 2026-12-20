@@ -87,7 +87,13 @@ def main(argv: list[str] | None = None) -> None:
             pass
     from waitress import serve
 
-    serve(app, host=args.host, port=args.http_port, threads=12, channel_timeout=3600)
+    from .pitouch_status import StatusWriter
+
+    pitouch = StatusWriter(ctrl, simulated=args.sim).start()  # Pi Touch status file
+    try:
+        serve(app, host=args.host, port=args.http_port, threads=12, channel_timeout=3600)
+    finally:
+        pitouch.stop()
 
 
 if __name__ == "__main__":

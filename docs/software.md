@@ -122,6 +122,10 @@ The port you used is remembered in `C:\Users\<you>\.config\plotter\settings.json
 
 Every push also runs the tests on Windows and Linux (`.github/workflows/ci.yml`).
 
+## 7b. Pi Touch screen
+
+While the app runs it writes `~/.pitouch/status/plotter.json` every 5 seconds: state (offline, idle, homing, plotting, paused, alarm, closed), whether it is homed, the current plot's name, progress and time left, and the last alarm or error. The Pi Touch checker on the same PC sends it to the Pi Touch screen. The app itself sends nothing over the network.
+
 ## 8. For developers
 
 ```powershell
@@ -141,6 +145,7 @@ Code layout:
 | `plotter/config.py` | App settings with validation |
 | `plotter/desktop.py` | Windows app window (pywebview), logging, close-while-plotting guard |
 | `plotter/updater.py` | GitHub Releases check, verified download, install (.exe or Python mode) |
+| `plotter/pitouch_status.py` | Pi Touch status file (`~/.pitouch/status/plotter.json`, every 5 s) |
 | `plotter/pyinstall.py` | The Python install: versions folder, launcher, shortcuts (.lnk without COM) |
 | `packaging/` | PyInstaller spec, Inno Setup installer script, app icon |
 
