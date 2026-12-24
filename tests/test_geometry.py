@@ -168,3 +168,16 @@ def test_a4_portrait_needs_the_machine_travel():
     assert page_spec("a4_rotated", machine=(220, 330)).extra_rotation == 90
     with pytest.raises(ValueError, match="larger than the drawing area"):
         page_spec("a4_portrait", machine=(220, 280))
+
+
+def test_park_back_left_raises_pen_to_top_first():
+    from plotter.geometry.gcode import park_machine_xyz
+    grbl = {22: 1, 27: 2.0, 130: 330.0, 131: 220.0, 132: 32.0}
+    pm = park_machine_xyz(grbl)
+    assert pm == (-327.0, -3.0, -3.0)  # left end, back end, top: pull-off + 1 mm inside each
+    lines = emit([[(0, 0), (10, 0)]], EmitOptions(park="back_left", page_h=210, park_machine=pm))
+    assert lines[-2:] == ["G53 G0 Z-3", "G53 G0 X-327 Y-3"]  # Z up before any XY move
+    # Homing off: no machine coordinates, so park at the paper's back-left at pen-up height
+    assert park_machine_xyz({**grbl, 22: 0}) is None
+    lines = emit([[(0, 0), (10, 0)]], EmitOptions(park="back_left", page_h=210))
+    assert lines[-1] == "G0 X0 Y210"

@@ -132,3 +132,13 @@ def test_delete_file_goes_to_trash_and_can_be_restored(client):
     assert c.post("/api/files/star.svg/restore").json["ok"]
     assert (uploads / "star.svg").is_file()
     assert c.post("/api/files/star.svg/restore").status_code == 404  # nothing left in the trash
+
+
+def test_old_settings_switch_to_back_left_park(tmp_path):
+    import json
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"park": "origin", "pen_up_z": 6}))
+    s = config.load(p)
+    assert s.park == "back_left" and s.pen_up_z == 6
+    p.write_text(json.dumps({"park": "origin", "settings_rev": 1}))  # chosen after the update: kept
+    assert config.load(p).park == "origin"

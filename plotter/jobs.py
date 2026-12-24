@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .config import Settings
-from .geometry.gcode import EmitOptions, emit, scan_gcode, statistics
+from .geometry.gcode import EmitOptions, emit, park_machine_xyz, scan_gcode, statistics
 from .geometry.pipeline import (
     PageSpec,
     envelope_problems,
@@ -144,6 +144,7 @@ def prepare_svg(path: Path, opts: PlotOptions, s: Settings, grbl: dict[int, floa
     eo = EmitOptions(
         pen_up_z=s.pen_up_z, pen_down_z=s.pen_down_z, pen_down_feed=s.pen_down_feed,
         draw_feed=draw_feed, park=s.park, page_h=page.height, title=path.name,
+        park_machine=park_machine_xyz(grbl),
     )
     lines = emit(strokes, eo)
     travel_rate = opts.travel_feed or min(grbl.get(110, s.travel_feed), grbl.get(111, s.travel_feed))
@@ -158,7 +159,8 @@ def prepare_svg(path: Path, opts: PlotOptions, s: Settings, grbl: dict[int, floa
         warnings.append(f"Draw speed {draw_feed:g} mm/min is above GRBL's max rate: GRBL will cap it.")
 
     x0, y0, x1, y1 = st.bounds
-    ranges = [[min(x0, 0.0), max(x1, 0.0)], [min(y0, 0.0), max(y1, page.height if s.park == "back_left" else 0.0)],
+    park_y = page.height if s.park == "back_left" and eo.park_machine is None else 0.0
+    ranges = [[min(x0, 0.0), max(x1, 0.0)], [min(y0, 0.0), max(y1, park_y)],
               [s.pen_down_z, s.pen_up_z]]
     travel = []
     cur = (0.0, 0.0)

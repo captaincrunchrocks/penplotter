@@ -743,6 +743,9 @@ def create_app(
         if ctrl.homing_enabled and not ctrl.homed:
             return fail("Home the machine before plotting.")
         lines = (prepared_dir / prep.gcode_file).read_text(encoding="ascii").splitlines()
+        if not ctrl.homing_enabled and any(ln.startswith("G53") for ln in lines):
+            # Prepared while homing was on: its park move uses machine coordinates
+            return fail("This job parks in machine coordinates, but homing is now off ($22=0). Prepare it again.")
         job = ctrl.start_job(prep.source, lines, prep.stats.get("seconds"))
         return ok(job=job.to_dict(), envelope=env)
 

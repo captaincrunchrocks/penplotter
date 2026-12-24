@@ -169,3 +169,20 @@ def test_command_refused_during_job(sim, ctrl):
     with pytest.raises(GrblError):
         ctrl.command("$$")
     ctrl.safe_stop()
+
+
+def test_job_parks_pen_top_back_left(sim, ctrl):
+    from plotter.geometry.gcode import EmitOptions, emit, park_machine_xyz
+    for line in ("$22=1", "$20=1", "$23=2", "$27=1", "$130=330", "$131=220", "$132=32"):
+        assert ctrl.command(line).ok
+    ctrl.read_settings()
+    assert ctrl.home().ok and ctrl.homed
+    ctrl.command("G0X-250Y-200Z-20")
+    ctrl.command("G10L20P1X0Y0Z0")  # paper corner here, pen touching
+    pm = park_machine_xyz(ctrl.grbl_settings)
+    lines = emit([[(0, 0), (20, 0), (20, 20)]], EmitOptions(pen_up_z=5, park="back_left", page_h=210, park_machine=pm))
+    job = wait_job(ctrl.start_job("park", lines))
+    assert job.state == "done", job.message
+    ctrl.wait_status(lambda s: s.state == "Idle", 5)
+    x, y, z = ctrl.mpos
+    assert (x, y, z) == (pytest.approx(-328), pytest.approx(-2), pytest.approx(-2))  # left, back, top

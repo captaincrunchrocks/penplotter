@@ -61,7 +61,10 @@ class Settings:
     tolerance: float = 0.05  # mm chord tolerance when flattening curves
     min_segment: float = 0.1  # mm, shorter segments are merged (Uno planner starves on tiny ones)
     join_distance: float = 0.1  # mm, strokes closer than this are joined without lifting
-    park: str = "origin"  # where the pen goes after a job: origin | back_left | none
+    # Where the pen goes after a job: back_left (pen to the top, then the machine's back-left corner,
+    # when homing is on; otherwise the paper's back-left corner at pen-up height) | origin | none
+    park: str = "back_left"
+    settings_rev: int = 1  # bumped when a default changes; see load()
 
     # Motion model for time estimates; take from arduino/grbl_settings.txt ($120-$122)
     accel_xy: float = 500.0  # mm/s^2 TODO(owner): confirm after tuning
@@ -138,7 +141,13 @@ def load(path: Path | None = None) -> Settings:
     s = Settings()
     if path.exists():
         try:
-            s.update(json.loads(path.read_text(encoding="utf-8")))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if int(data.get("settings_rev", 0)) < 1:
+                # v0.8.9: park back-left with the pen at the top became the default after a job
+                if data.get("park") == "origin":
+                    data["park"] = "back_left"
+                data["settings_rev"] = 1
+            s.update(data)
         except (OSError, ValueError) as exc:
             log.warning("Could not read %s (%s): using defaults", path, exc)
     s.validate()

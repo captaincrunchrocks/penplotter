@@ -25,6 +25,9 @@ class EmitOptions:
     park: str = "origin"  # origin | back_left | none
     page_h: float = 148.0
     title: str = ""
+    # Machine coordinates (G53) of the back-left park spot with the pen at the top: (x, y, z).
+    # Set only when GRBL homes ($22=1), because G53 means nothing without homing. None = work coords.
+    park_machine: tuple[float, float, float] | None = None
 
 
 def emit(strokes: list[Polyline], o: EmitOptions) -> list[str]:
@@ -57,8 +60,28 @@ def emit(strokes: list[Polyline], o: EmitOptions) -> list[str]:
     if o.park == "origin":
         lines.append("G0 X0 Y0")
     elif o.park == "back_left":
-        lines.append(f"G0 X0 Y{fmt(o.page_h)}")
+        if o.park_machine is not None:
+            mx, my, mz = o.park_machine
+            # Pen as high as it goes first, then the back-left corner of the machine
+            lines += [f"G53 G0 Z{fmt(mz)}", f"G53 G0 X{fmt(mx)} Y{fmt(my)}"]
+        else:
+            lines.append(f"G0 X0 Y{fmt(o.page_h)}")
     return lines
+
+
+def park_machine_xyz(grbl: dict[int, float]) -> tuple[float, float, float] | None:
+    """Back-left corner with the pen at the top, in GRBL machine coordinates.
+
+    After homing, stock GRBL keeps machine coordinates in [-$13x, 0] whichever way each axis homes,
+    and + is right / back / up (the app's axis convention). So left is -$130, back is 0, top is 0.
+    Stay pull-off + 1 mm inside each end, clear of the switches and of soft limits.
+    """
+    if int(grbl.get(22, 0)) != 1 or not all(k in grbl for k in (130, 131)):
+        return None
+    m = float(grbl.get(27, 1.0)) + 1.0
+    if grbl[130] <= 2 * m or grbl[131] <= 2 * m:
+        return None
+    return (-float(grbl[130]) + m, -m, -m)
 
 
 # ---------------------------------------------------------------------------- statistics
@@ -154,6 +177,9 @@ def statistics(
         xs += [p[0] for p in poly]
         ys += [p[1] for p in poly]
     park = {"origin": (0.0, 0.0), "back_left": (0.0, o.page_h)}.get(o.park)
+    if o.park == "back_left" and o.park_machine is not None:
+        # The rise to the top; the corner's work position isn't known here, so (0, page_h) stands in
+        t += _trapezoid_time(abs(o.park_machine[2]), 0, 0, v_zup, accel_z)
     if park is not None:
         d = math.dist(cur, park)
         st.travel_mm += d
