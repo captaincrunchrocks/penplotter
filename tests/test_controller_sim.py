@@ -178,11 +178,16 @@ def test_job_parks_pen_top_back_left(sim, ctrl):
     ctrl.read_settings()
     assert ctrl.home().ok and ctrl.homed
     ctrl.command("G0X-250Y-200Z-20")
+    # Wait until the setup move has really ended (slow CI runners): Idle AND at the target
+    t = time.time()
+    while not (ctrl.state == "Idle" and ctrl.mpos == pytest.approx((-250, -200, -20))) and time.time() - t < 15:
+        ctrl.wait_status(lambda s: True, 0.5)
+    assert ctrl.state == "Idle"
     ctrl.command("G10L20P1X0Y0Z0")  # paper corner here, pen touching
     pm = park_machine_xyz(ctrl.grbl_settings)
     lines = emit([[(0, 0), (20, 0), (20, 20)]], EmitOptions(pen_up_z=5, park="back_left", page_h=210, park_machine=pm))
     job = wait_job(ctrl.start_job("park", lines))
     assert job.state == "done", job.message
-    ctrl.wait_status(lambda s: s.state == "Idle", 5)
+    assert ctrl.wait_status(lambda s: s.state == "Idle", 15)
     x, y, z = ctrl.mpos
     assert (x, y, z) == (pytest.approx(-328), pytest.approx(-2), pytest.approx(-2))  # left, back, top
